@@ -1,0 +1,206 @@
+# Server Utils
+
+Fabric mod for **dedicated servers**, Minecraft 26.3. Players need nothing installed.
+
+One mod with one config command. It combines Chunkload, Classic String Dupe and NameColors,
+adds permanent effects, and includes the SkinsRestorer login fix. Remove those mods and
+`sr-login-fix` when you install it: the game refuses to start with both.
+
+Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
+
+| Command | Who (default) | |
+| --- | --- | --- |
+| `/chunkload ...` | all | Named chunkloads with limits, fake players and chests |
+| `/namecolor`, `/prefix`, `/suffix` | all | Your name color and the text before and after your name |
+| `/perm-effect ...` | admin | Effects that last forever, even through death |
+| `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
+
+The string dupe and the SkinsRestorer fix have no command.
+
+## Config
+
+Everything is set with `/server-utils`. A change applies at once and is saved in
+`config/server-utils.json`. Nothing needs a restart or reload. The file is only read at startup.
+
+```
+/server-utils                                   sections
+/server-utils chunkload                         options of a section, click one to change it
+/server-utils chunkload max-chunks-player 12
+/server-utils commands prefix admin
+```
+
+The first start takes the settings from an old `config/chunkload.json`.
+
+### `general`
+
+| Option | Default | |
+| --- | --- | --- |
+| `admin-permission-level` | `3` | Operator level that counts as admin |
+
+### `commands`
+
+Each command is `disabled`, `admin` or `all`. Disabled commands disappear for everyone.
+
+| Option | Default |
+| --- | --- |
+| `chunkload` | `all` |
+| `namecolor` | `all` |
+| `prefix` | `all` |
+| `suffix` | `all` |
+| `perm-effect` | `admin` |
+
+Permission mods that support the Fabric permission API can use `serverutils:admin`, and
+`serverutils:command.<name>` to give a command to more players or take it from some.
+
+### `chunkload`
+
+| Option | Default | |
+| --- | --- | --- |
+| `public-server-list` | `true` | Everyone can see all chunkloads, with coordinates. When false, only admins |
+| `max-chunks-server` | `16` | Most chunks of all chunkloads together |
+| `max-chunks-player` | `8` | Most chunks of one player. A chunk in two of their chunkloads counts once |
+| `admins-bypass-limits` | `true` | Admins can go over both limits. Their chunks still count |
+| `allow-overlap` | `true` | A player's chunkloads may share chunks |
+| `fake-players` | `true` | When false, fake player positions are kept but ignored |
+| `keep-server-awake` | `true` | Keep an empty server ticking while something is loaded, ignoring `pause-when-empty-seconds` |
+| `chest-check-ticks` | `20` | How often loaded chests are checked |
+| `chest-full-when-no-empty-slot` | `false` | Count a chest as full once every slot is in use, even if stacks could still grow |
+
+### `string-dupe`
+
+| Option | Default | |
+| --- | --- | --- |
+| `enabled` | `true` | When false, tripwire hooks behave as in vanilla 26.3 |
+| `log` | `true` | Console line the first time a farm dupes, then at most one summary per minute |
+
+### `name-colors`
+
+| Option | Default | |
+| --- | --- | --- |
+| `formatting-codes` | `true` | Plain text may use `&` codes. When false, `&` is shown as it is |
+| `rich-text` | `true` | Prefix and suffix may be text components |
+| `obfuscated` | `false` | Prefix and suffix may use scrambling text (`&k`) |
+| `max-length` | `32` | Most visible characters in a prefix or suffix |
+| `leave-teams` | `true` | Players in another team may leave it for their name color, after confirming |
+
+### `perm-effect`
+
+| Option | Default | |
+| --- | --- | --- |
+| `active` | `true` | When false, the list is kept but the effects are taken away |
+| `particles` | `false` | Permanent effects show particles |
+| `icon` | `true` | Permanent effects show an icon on screen |
+| `max-strength` | `256` | Highest strength `/perm-effect give` accepts |
+| `check-ticks` | `20` | How soon an effect removed by milk, a totem or `/effect clear` comes back |
+
+## Permanent effects
+
+```
+/perm-effect give <players> <effect> [strength]    strength 1 is the normal effect, 2 is level II
+/perm-effect remove <players> <effect>|all
+/perm-effect list [players]                        with [x] buttons to remove one
+```
+
+Players can be offline. Their effects start when they join. After death they are back at
+once, and after milk or a totem within `check-ticks`. Giving an effect again changes its
+strength. A stronger potion or beacon effect is left alone and the permanent one comes back
+when it runs out. Instant effects like Instant Health can't be permanent.
+
+## Chunkload
+
+| Command | |
+| --- | --- |
+| `/chunkload add [name] [from] [to]` | Keep the chunk you are in loaded, or every chunk between two `x z` block positions |
+| `/chunkload list` | Your chunkloads with owners |
+| `/chunkload usage [player]` | Your chunk count, limit and number of chunkloads. Admins can name a player |
+| `/chunkload merge <target> <source>` | Keep the target name and combine both sets of chunks. Removes the source |
+| `/chunkload list server` | Everyone's chunkloads |
+| `/chunkload info <name>` | Details, overlaps, and buttons to pause, rename and remove |
+| `/chunkload rename <name> <new name>` | |
+| `/chunkload pause\|resume\|remove <name>` | |
+| `/chunkload fakeplayer <name> set [x y z]` | Fake player at a position, or where you stand. `clear` removes it |
+| `/chunkload chest <name> set [x y z]` | Set the chest at a position or the one you look at |
+| `/chunkload chest <name> remove` | Remove the condition without breaking the chest |
+
+Ranges include the entire chunk containing each corner, in either order. For example,
+`/chunkload add Farm -1 5 16 9` covers x -16 through 31 and z 0 through 15.
+Names are unique on the server and ignore case. Names with spaces need quotes: `"Iron Farm"`.
+Admins can use every command on everyone's chunkloads.
+
+A loaded chunk runs fully, like with `/forceload`. Paused and stopped chunkloads still count towards
+the limits.
+
+### Overlapping chunkloads
+
+Chunkloads may share chunks. A shared chunk stays loaded while **any** chunkload covering it is
+active, so pausing one, or its chest filling up, only stops the chunks it doesn't share. Adding an
+overlapping chunkload shows a warning that names the others, and `/chunkload info` lists them.
+A shared chunk counts once towards your own limit and once for the server.
+Set `chunkload allow-overlap false` to forbid overlaps between a player's own chunkloads.
+
+Merging requires the same owner, dimension and pause state, with at most 256 chunks in total.
+
+### Fake player
+
+Without one, redstone, crops and hoppers run, but mobs don't spawn and soon stop wandering, as in
+vanilla when nobody is near. With one, the game treats the position as if a player were AFK there:
+
+- Mobs spawn more than 24 and up to 128 blocks away, but only in chunks that are loaded.
+- Mobs within 32 blocks keep moving and don't despawn. Beyond 128 blocks they despawn.
+- It gets its own mob cap, like a real player. Spawner blocks within 16 blocks run.
+
+It is only a position: not in the player list, invisible, and mobs can't target it. Things that need
+a real player, like phantoms, patrols, raids and trial spawners, don't work with it.
+
+### Chest
+
+Each chunkload can have **one chest**, which must be inside it. With a chest set, the chunkload only
+runs while that chest has space. Barrels, shulker boxes and other containers work too, and double
+chests count as one, even across a chunk border.
+
+The chest is checked whenever its chunk is loaded, no matter by whom. The mod never loads a chunk
+just to look, so a full chunkload stays stopped until somebody goes there and makes space.
+
+## Name colors
+
+```
+/namecolor dark_aqua
+/prefix '&6[VIP] &r'
+/suffix ' Builder'
+/prefix '{text:"[VIP] ",color:"gold",bold:true}'
+/namecolor reset
+```
+
+Wrap prefix and suffix text in single quotes. Spaces inside the quotes are kept. Each player gets
+a personal vanilla team, saved in the world scoreboard. Leaving another team asks first: click
+[YES] or [NO], or add ` confirm-team-switch` after the value.
+
+## String dupe
+
+Removes the check Mojang added to tripwire hooks in 1.21.2, so the original string dupe (including
+the shears step) works again. Seen from above, north up. `*` is the string to shear.
+
+```
+Ground     One block higher
+
+. . B      . . .
+. B W      . . .
+B T S      . C .    B  block    T  waterlogged trapdoor    S  string    W  tripwire hook
+B T S*     . L .    C  block    L  lever on the side of C, directly above the T next to S*
+. B W      . . .
+. . B      . . .
+```
+
+- Shear the string next to the **south** hook. If the line runs east-west, shear the one next to
+  the **west** hook. The lever goes above that row's trapdoor. Mirroring is fine.
+- Lever on: paused. Lever off: running, about 8 string per second.
+
+## SkinsRestorer
+
+With SkinsRestorer 15.12.6 on 26.3, players lost their chosen skin at login
+([issue 2162](https://github.com/SkinsRestorer/SkinsRestorer/issues/2162)). The fix is applied only
+when SkinsRestorer is installed. Install SkinsRestorer itself as usual.
+
+## Build
+
+`./gradlew build` with Java 25 builds the jar into `build/libs` and runs the game tests.

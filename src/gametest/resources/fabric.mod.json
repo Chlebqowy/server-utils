@@ -1,0 +1,16 @@
+{
+	"schemaVersion": 1,
+	"id": "serverutils-test",
+	"version": "1.0.0",
+	"environment": "*",
+	"entrypoints": {
+		"fabric-gametest": [
+			"io.github.chlebqowy.serverutils.test.ChunkloadTests",
+			"io.github.chlebqowy.serverutils.test.StringDupeTests",
+			"io.github.chlebqowy.serverutils.test.ServerUtilsTests",
+			"io.github.chlebqowy.serverutils.test.SkinsRestorerTests"
+		]
+	},
+	"mixins": ["serverutils-test.mixins.json"],
+	"depends": { "serverutils": "*" }
+}

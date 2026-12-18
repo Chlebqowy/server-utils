@@ -1,0 +1,50 @@
+package io.github.chlebqowy.serverutils;
+
+import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.server.MinecraftServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class ServerUtils implements DedicatedServerModInitializer {
+	public static final String ID = "serverutils";
+	public static final Logger LOGGER = LoggerFactory.getLogger("Server Utils");
+
+	@Override
+	public void onInitializeServer() {
+		Config.load();
+		ChunkloadManager.registerTicketType();
+
+		CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> {
+			ConfigCommand.register(dispatcher);
+			ChunkloadCommand.register(dispatcher);
+			NameColors.register(dispatcher, context);
+			PermEffectCommand.register(dispatcher, context);
+		});
+		ServerLifecycleEvents.SERVER_STARTED.register(ChunkloadManager::start);
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ChunkloadManager.stop());
+		ServerTickEvents.END_SERVER_TICK.register(server -> {
+			ChunkloadManager.ifRunning(ChunkloadManager::tick);
+			StringDupeLog.tick();
+			PermEffects.tick(server);
+		});
+		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
+		ServerPlayerEvents.JOIN.register(PermEffects::apply);
+		// Death clears every effect, so the new player object gets them back straight away.
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> PermEffects.apply(newPlayer));
+	}
+
+	/** Called after /server-utils changed a setting, so it applies without a restart. */
+	static void applyConfig(MinecraftServer server) {
+		ChunkloadManager.ifRunning(manager -> {
+			manager.checkChests();
+			manager.refresh();
+		});
+		PermEffects.applyAll(server);
+		ModCommands.resendCommands(server);
+	}
+}

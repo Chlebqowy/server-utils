@@ -1,0 +1,20 @@
+{
+	"required": true,
+	"package": "io.github.chlebqowy.serverutils.mixin",
+	"plugin": "io.github.chlebqowy.serverutils.MixinPlugin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"BaseSpawnerMixin",
+		"ChunkMapMixin",
+		"DistanceManagerMixin",
+		"FixedPlayerDistanceChunkTrackerMixin",
+		"MinecraftServerMixin",
+		"MobMixin",
+		"NaturalSpawnerMixin",
+		"SkinsRestorerLoginMixin",
+		"TripWireHookBlockMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

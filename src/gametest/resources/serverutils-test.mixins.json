@@ -1,0 +1,9 @@
+{
+	"required": true,
+	"package": "io.github.chlebqowy.serverutils.test.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": ["PauseWhenEmptyMixin", "SkinsRestorerStandInMixin"],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

@@ -1,0 +1,170 @@
+package io.github.chlebqowy.serverutils.test;
+
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.chlebqowy.serverutils.Config;
+import io.github.chlebqowy.serverutils.NameColors;
+import io.github.chlebqowy.serverutils.test.ChunkloadTests.User;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Optional;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.arguments.ComponentArgument;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.TeamColor;
+
+/** The config command, command access, name colors and permanent effects. */
+public class ServerUtilsTests {
+	@GameTest
+	public void configCommandAndAccess(GameTestHelper h) throws IOException {
+		User player = new User(h, "accessPlayer", PermissionLevel.ALL);
+		User admin = ChunkloadTests.admin(h, "accessAdmin");
+
+		player.fail(h, "server-utils", "");
+		player.fail(h, "perm-effect list", ""); // Admin only by default
+		admin.run("perm-effect list");
+
+		player.run("namecolor red");
+		admin.run("server-utils commands namecolor admin");
+		player.fail(h, "namecolor blue", "");
+		admin.run("namecolor blue");
+		admin.run("server-utils commands namecolor disabled");
+		admin.fail(h, "namecolor blue", "");
+		admin.fail(h, "server-utils commands namecolor sometimes", "");
+		admin.run("server-utils commands namecolor all");
+		player.run("namecolor reset");
+		admin.run("namecolor reset");
+
+		admin.run("server-utils name-colors max-length 40");
+		h.assertTrue(Config.NAME_MAX_LENGTH.get() == 40, "applies at once");
+		JsonObject json = JsonParser.parseString(Files.readString(Config.path())).getAsJsonObject();
+		h.assertTrue(json.getAsJsonObject("name-colors").get("max-length").getAsInt() == 40
+			&& json.getAsJsonObject("commands").get("namecolor").getAsString().equals("all")
+			&& json.getAsJsonObject("chunkload").has("max-chunks-player"), "saved in sections: " + json);
+		admin.fail(h, "server-utils name-colors max-length 0", "");
+		admin.run("server-utils name-colors max-length 32");
+
+		admin.run("server-utils");
+		h.assertTrue(admin.lastReply().contains("perm-effect") && admin.lastReply().contains("string-dupe"), admin.lastReply());
+		admin.run("server-utils commands");
+		h.assertTrue(admin.lastReply().contains("perm-effect = admin") && admin.lastReply().contains("chunkload = all"), admin.lastReply());
+		admin.run("server-utils string-dupe enabled");
+		h.assertTrue(admin.lastReply().contains("enabled = true"), admin.lastReply());
+		h.succeed();
+	}
+
+	@GameTest
+	public void nameColorRules(GameTestHelper h) throws CommandSyntaxException {
+		var parser = ComponentArgument.textComponent(CommandBuildContext.simple(h.getLevel().registryAccess(), FeatureFlags.DEFAULT_FLAGS));
+		var all = new NameColors.Rules(true, true, true, 256);
+		h.assertTrue(NameColors.parseText(parser, "'[VIP] '", all).getString().equals("[VIP] "), "tag");
+		h.assertTrue(NameColors.parseText(parser, "'&6A &rB'", all).getString().equals("A B"), "codes");
+		h.assertTrue(NameColors.parseText(parser, "'{text:\"Hi\",bold:true}'", all).getStyle().isBold(), "component");
+		h.assertTrue(NameColors.parseText(parser, "'[\"a\",{text:\"b\"}]'", all).getString().equals("ab"), "list");
+		h.assertTrue(NameColors.parseText(parser, "reset", all).getString().isEmpty(), "reset");
+
+		var strict = new NameColors.Rules(false, false, false, 5);
+		h.assertTrue(NameColors.parseText(parser, "'&6A'", strict).getString().equals("&6A"), "codes off keeps &");
+		assertFails(h, () -> NameColors.parseText(parser, "'{text:\"Hi\"}'", strict), "Text components are turned off");
+		assertFails(h, () -> NameColors.check(NameColors.parseText(parser, "'&kX'", all), strict), "Obfuscated");
+		assertFails(h, () -> NameColors.check(Component.literal("123456"), strict), "At most 5");
+		NameColors.check(Component.literal("12345"), strict);
+
+		var board = new Scoreboard();
+		var replies = new ArrayList<Component>();
+		var old = board.addPlayerTeam("old");
+		board.addPlayerToTeam("Alex", old);
+		String cmd = "prefix 'Hi '";
+		assertFails(h, () -> NameColors.apply(board, "Alex", "nc_test", cmd, true, false, t -> { }, replies::add), "can't take you out");
+		NameColors.apply(board, "Alex", "nc_test", cmd, false, true, t -> { }, replies::add);
+		h.assertTrue(board.getPlayersTeam("Alex") == old && board.getPlayerTeam("nc_test") == null, "asks first");
+		var yes = replies.getFirst().getSiblings().getFirst();
+		h.assertTrue(yes.getStyle().getClickEvent().equals(new ClickEvent.RunCommand(cmd + NameColors.CONFIRM)), "yes button");
+		NameColors.apply(board, "Alex", "nc_test", cmd, true, true, t -> t.setPlayerPrefix(Component.literal("Hi ")), replies::add);
+		NameColors.apply(board, "Alex", "nc_test", "namecolor red", false, true, t -> t.setColor(Optional.of(TeamColor.RED)), replies::add);
+		var team = board.getPlayersTeam("Alex");
+		h.assertTrue(team.getName().equals("nc_test") && team.getPlayerPrefix().getString().equals("Hi ")
+			&& team.getColor().orElseThrow() == TeamColor.RED, "own team");
+		h.succeed();
+	}
+
+	private interface Action {
+		void run() throws CommandSyntaxException;
+	}
+
+	private static void assertFails(GameTestHelper h, Action action, String expected) {
+		try {
+			action.run();
+		} catch (CommandSyntaxException e) {
+			h.assertTrue(e.getMessage().contains(expected), "failed with: " + e.getMessage());
+			return;
+		}
+		h.fail("should have failed with " + expected);
+	}
+
+	@GameTest(maxTicks = 200)
+	public void permEffectsLastThroughDeath(GameTestHelper h) {
+		User admin = ChunkloadTests.admin(h, "effectAdmin");
+		ServerPlayer[] player = {h.makeMockServerPlayerInLevel()};
+		String name = player[0].getGameProfile().name();
+		Config.PERM_CHECK_TICKS.set(5);
+		h.startSequence()
+			.thenExecute(() -> {
+				admin.fail(h, "perm-effect give " + name + " minecraft:instant_health", "can't be permanent");
+				Config.PERM_MAX_STRENGTH.set(3);
+				admin.fail(h, "perm-effect give " + name + " minecraft:speed 4", "highest strength");
+				Config.PERM_MAX_STRENGTH.set(Config.PERM_MAX_STRENGTH.defaultValue);
+				admin.run("perm-effect give " + name + " minecraft:speed 3");
+				admin.run("perm-effect give " + name + " minecraft:speed 2");
+				h.assertTrue(admin.lastReply().contains("Speed II to " + name + " (was Speed III)"), admin.lastReply());
+				admin.fail(h, "perm-effect give " + name + " minecraft:speed 2", "already have");
+				admin.run("perm-effect give " + name + " minecraft:night_vision");
+				MobEffectInstance speed = player[0].getEffect(MobEffects.SPEED);
+				h.assertTrue(speed != null && speed.getAmplifier() == 1 && speed.isInfiniteDuration() && !speed.isVisible() && speed.showIcon(),
+					"given as infinite Speed II without particles: " + speed);
+				player[0].removeAllEffects(); // Like milk
+			})
+			.thenIdle(6)
+			.thenExecute(() -> {
+				h.assertTrue(player[0].hasEffect(MobEffects.SPEED) && player[0].hasEffect(MobEffects.NIGHT_VISION), "back after milk");
+				player[0] = player[0].level().getServer().getPlayerList().respawn(player[0], false, Entity.RemovalReason.KILLED);
+				h.assertTrue(player[0].hasEffect(MobEffects.SPEED), "back right after respawning");
+
+				admin.run("server-utils perm-effect particles true");
+				h.assertTrue(player[0].getEffect(MobEffects.SPEED).isVisible(), "style changes apply at once");
+				admin.run("server-utils perm-effect particles false");
+
+				admin.run("perm-effect list " + name);
+				h.assertTrue(admin.lastReply().contains(name + ": Speed II [x], Night Vision [x]"), admin.lastReply());
+				admin.run("perm-effect remove " + name + " minecraft:speed");
+				h.assertTrue(!player[0].hasEffect(MobEffects.SPEED) && player[0].hasEffect(MobEffects.NIGHT_VISION), "removed only speed");
+
+				admin.run("server-utils perm-effect active false");
+				h.assertTrue(!player[0].hasEffect(MobEffects.NIGHT_VISION), "turned off");
+				admin.run("server-utils perm-effect active true");
+				h.assertTrue(player[0].hasEffect(MobEffects.NIGHT_VISION), "turned on");
+				admin.run("perm-effect remove " + name + " all");
+				h.assertTrue(!player[0].hasEffect(MobEffects.NIGHT_VISION), "all removed");
+				admin.fail(h, "perm-effect remove " + name + " all", "no permanent effects");
+			})
+			.thenIdle(6)
+			.thenExecute(() -> {
+				h.assertTrue(player[0].getActiveEffects().isEmpty(), "nothing comes back");
+				Config.PERM_CHECK_TICKS.set(Config.PERM_CHECK_TICKS.defaultValue);
+				player[0].level().getServer().getPlayerList().remove(player[0]);
+			})
+			.thenSucceed();
+	}
+}

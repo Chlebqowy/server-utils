@@ -1,0 +1,28 @@
+{
+	"schemaVersion": 1,
+	"id": "serverutils",
+	"version": "${version}",
+	"name": "Server Utils",
+	"description": "Server-side only. Chunkloads, the classic string dupe, name colors, permanent effects and a SkinsRestorer login fix, with one admin config command.",
+	"authors": ["Chlebqowy"],
+	"license": "MIT",
+	"environment": "server",
+	"entrypoints": {
+		"server": ["io.github.chlebqowy.serverutils.ServerUtils"]
+	},
+	"mixins": ["serverutils.mixins.json"],
+	"accessWidener": "serverutils.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"breaks": {
+		"chunkload": "*",
+		"classicstringdupe": "*",
+		"namecolors": "*",
+		"sr_login_fix": "*",
+		"stringduper": "*"
+	}
+}
