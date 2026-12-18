@@ -116,6 +116,16 @@ public final class ChunkloadManager {
 		refresh();
 	}
 
+	public void removeAll(Collection<Chunkload> chunkloads) {
+		chunkloads.forEach(chunkload -> storage.remove(chunkload.name()));
+		refresh();
+	}
+
+	/** Chunks that have a ticket right now, so paused and stopped chunkloads don't count. */
+	public int loadedChunkCount() {
+		return ticketedChunkCount();
+	}
+
 	/** Chunks in the player's chunkloads. One that two of them share counts once. */
 	public int chunkCount(UUID owner) {
 		return chunkCountWith(owner, null, List.of());

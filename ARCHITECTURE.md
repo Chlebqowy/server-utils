@@ -26,11 +26,14 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   `ChestState`, `FakePlayers`, `ChunkloadCommand`, mixins `BaseSpawner/ChunkMap/DistanceManager/
   FixedPlayerDistanceChunkTracker/MinecraftServer/Mob/NaturalSpawner`. `refresh` loads the union of all
   active chunkloads, so overlapping ones need only one active. `overlapping` and `chunksKeptByOthers` feed the
-  warning on add and the info/status text. Player chunk counts are distinct chunks.
+  warning on add and the info/status text. Player chunk counts are distinct chunks. `Owner` + `resolveOwner`
+  (online, saved owner, name cache) back the admin commands `add ... for <player>`, `list <player>`,
+  `usage <player>|server` and `removeall [player] [confirm]`.
 - String dupe: `mixin/TripWireHookBlockMixin` wraps the 4th `BlockState.is` in
   `TripWireHookBlock.calculateState`; `StringDupeLog` is the rate-limited console log. Recheck `ordinal`
   after Minecraft updates.
-- Name colors: `NameColors`. Personal team `nc_<UUID>` on the vanilla scoreboard. `Rules` carries the
+- Name colors: `NameColors`. Personal team `nc_<UUID>` on the vanilla scoreboard. `<command> for <players>`
+  (admins, `GameProfileArgument`) uses `ADMIN_RULES` and may always leave teams after confirming. `Rules` carries the
   name-colors section; `parseText`, `check` and `apply` are pure and tested directly.
 - Permanent effects: `PermEffects` (SavedData `data/serverutils/perm_effects.dat`, by UUID with last name;
   `apply` gives missing, weaker or differently styled infinite effects on join, respawn and every

@@ -3,7 +3,11 @@ package io.github.chlebqowy.serverutils;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
@@ -11,10 +15,12 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.ComponentArgument;
+import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.ResolutionContext;
 import net.minecraft.network.chat.Style;
+import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.TeamColor;
@@ -31,6 +37,8 @@ public final class NameColors {
 	}
 
 	/** What the name-colors config section allows in prefix and suffix text. */
+	private static final Rules ADMIN_RULES = new Rules(true, true, true, 256);
+
 	public record Rules(boolean formattingCodes, boolean richText, boolean obfuscated, int maxLength) {
 		public static Rules current() {
 			return new Rules(Config.NAME_FORMATTING_CODES.get(), Config.NAME_RICH_TEXT.get(), Config.NAME_OBFUSCATED.get(),
@@ -47,8 +55,19 @@ public final class NameColors {
 	}
 
 	private static void register(CommandDispatcher<CommandSourceStack> dispatcher, ComponentArgument parser, String key, Config.Option<Access> access) {
-		var value = Commands.argument("value", StringArgumentType.greedyString());
-		value.suggests((c, b) -> {
+		dispatcher.register(Commands.literal(key).requires(source -> ModCommands.allows(source, access))
+			.then(value(key).executes(c -> {
+				var player = c.getSource().getPlayerOrException();
+				return run(dispatcher, parser, c, key, List.of(player.nameAndId()), false);
+			}))
+			// Admins set it for others, ignoring the name-colors limits, which are for players.
+			.then(Commands.literal("for").requires(ModCommands::isAdmin)
+				.then(Commands.argument("players", GameProfileArgument.gameProfile())
+					.then(value(key).executes(c -> run(dispatcher, parser, c, key, GameProfileArgument.getGameProfiles(c, "players"), true))))));
+	}
+
+	private static RequiredArgumentBuilder<CommandSourceStack, String> value(String key) {
+		return Commands.argument("value", StringArgumentType.greedyString()).suggests((c, b) -> {
 			if (key.equals("namecolor")) {
 				for (var color : TeamColor.VALUES) {
 					if (color.getSerializedName().startsWith(b.getRemaining())) {
@@ -66,32 +85,38 @@ public final class NameColors {
 			}
 			return b.buildFuture();
 		});
-		dispatcher.register(Commands.literal(key).requires(source -> ModCommands.allows(source, access)).then(value.executes(c -> {
-			var source = c.getSource();
-			var player = source.getPlayerOrException();
-			var input = StringArgumentType.getString(c, "value").stripTrailing();
-			boolean confirmed = input.endsWith(CONFIRM);
-			String raw = confirmed ? input.substring(0, input.length() - CONFIRM.length()).stripTrailing() : input;
-			Consumer<PlayerTeam> edit;
-			if (key.equals("namecolor")) {
-				var color = TeamColor.byName(raw);
-				if (color == null && !raw.equals("reset")) {
-					throw ModCommands.error("Expected a team color or reset.");
-				}
-				edit = team -> team.setColor(Optional.ofNullable(color));
-			} else {
-				Rules rules = Rules.current();
-				Component text = parseText(parser, raw, rules);
-				if (dispatcher.getRoot().getChild("team").canUse(source)) {
-					text = ComponentUtils.resolve(ResolutionContext.create(source), text);
-				}
-				check(text, rules);
-				Component result = text;
-				edit = key.equals("prefix") ? team -> team.setPlayerPrefix(result) : team -> team.setPlayerSuffix(result);
+	}
+
+	private static int run(CommandDispatcher<CommandSourceStack> dispatcher, ComponentArgument parser, CommandContext<CommandSourceStack> c,
+						   String key, Collection<NameAndId> players, boolean forOthers) throws CommandSyntaxException {
+		var source = c.getSource();
+		var input = StringArgumentType.getString(c, "value").stripTrailing();
+		boolean confirmed = input.endsWith(CONFIRM);
+		String raw = confirmed ? input.substring(0, input.length() - CONFIRM.length()).stripTrailing() : input;
+		Consumer<PlayerTeam> edit;
+		if (key.equals("namecolor")) {
+			var color = TeamColor.byName(raw);
+			if (color == null && !raw.equals("reset")) {
+				throw ModCommands.error("Expected a team color or reset.");
 			}
-			return apply(source.getServer().getScoreboard(), player.getScoreboardName(), "nc_" + player.getUUID(),
-				key + " " + raw, confirmed, Config.NAME_LEAVE_TEAMS.get(), edit, source::sendSystemMessage);
-		})));
+			edit = team -> team.setColor(Optional.ofNullable(color));
+		} else {
+			Rules rules = forOthers ? ADMIN_RULES : Rules.current();
+			Component text = parseText(parser, raw, rules);
+			if (dispatcher.getRoot().getChild("team").canUse(source)) {
+				text = ComponentUtils.resolve(ResolutionContext.create(source), text);
+			}
+			check(text, rules);
+			Component result = text;
+			edit = key.equals("prefix") ? team -> team.setPlayerPrefix(result) : team -> team.setPlayerSuffix(result);
+		}
+		int changed = 0;
+		for (NameAndId player : players) {
+			String command = forOthers ? key + " for " + player.name() + " " + raw : key + " " + raw;
+			changed += apply(source.getServer().getScoreboard(), player.name(), "nc_" + player.id(), command, confirmed,
+				forOthers || Config.NAME_LEAVE_TEAMS.get(), edit, source::sendSystemMessage);
+		}
+		return changed;
 	}
 
 	public static Component parseText(ComponentArgument parser, String raw, Rules rules) throws CommandSyntaxException {

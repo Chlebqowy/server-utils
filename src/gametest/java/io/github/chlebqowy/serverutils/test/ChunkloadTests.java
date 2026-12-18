@@ -263,6 +263,35 @@ public class ChunkloadTests {
 		h.succeed();
 	}
 
+	@GameTest
+	public void adminsManageOtherPlayers(GameTestHelper h) {
+		User owner = new User(h, "otherOwner", PermissionLevel.ALL);
+		User player = new User(h, "otherPlayer", PermissionLevel.ALL);
+		User admin = admin(h, "otherAdmin");
+
+		owner.run("chunkload add mine 170000 0");
+		admin.run("chunkload add given 171000 0 for otherOwner");
+		h.assertTrue(find("given").owner().equals(owner.player.getUUID()) && find("given").ownerName().equals("otherOwner"), "owned by otherOwner");
+		h.assertTrue(admin.lastReply().contains("for otherOwner") && admin.lastReply().contains("otherOwner uses 2/8"), admin.lastReply());
+		admin.run("chunkload add ranged 172000 0 172016 0 for otherOwner");
+		h.assertTrue(find("ranged").chunks().size() == 2 && find("ranged").owner().equals(owner.player.getUUID()), "range for someone else");
+		player.fail(h, "chunkload add stolen 173000 0 for otherOwner", "");
+
+		player.run("chunkload list otherOwner");
+		h.assertTrue(player.lastReply().contains("otherOwner's chunkloads (4/8 chunks)") && player.lastReply().contains("given by otherOwner"), player.lastReply());
+		admin.run("chunkload usage server");
+		h.assertTrue(admin.lastReply().contains("Server usage") && admin.lastReply().contains("otherOwner: 4/8 chunks, 3 chunkloads"), admin.lastReply());
+		h.assertTrue(admin.run("chunkload usage otherOwner") == 4, "usage of someone else");
+
+		player.fail(h, "chunkload removeall otherOwner", "");
+		h.assertTrue(owner.run("chunkload removeall") == 0 && owner.lastReply().contains("Remove all 3 chunkloads of yours (mine, given, ranged)"), owner.lastReply());
+		h.assertTrue(admin.run("chunkload removeall otherOwner") == 0 && find("mine") != null, "asks first");
+		h.assertTrue(admin.run("chunkload removeall otherOwner confirm") == 3, "removes all");
+		h.assertTrue(find("mine") == null && find("given") == null && find("ranged") == null, "all gone");
+		owner.fail(h, "chunkload removeall confirm", "no chunkloads");
+		h.succeed();
+	}
+
 	@GameTest(maxTicks = 600)
 	public void overlapsNeedOnlyOneActive(GameTestHelper h) {
 		User admin = admin(h, "overlapAdmin");

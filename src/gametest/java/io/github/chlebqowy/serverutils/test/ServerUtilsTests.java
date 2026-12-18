@@ -131,6 +131,19 @@ public class ServerUtilsTests {
 				h.assertTrue(admin.lastReply().contains("Speed II to " + name + " (was Speed III)"), admin.lastReply());
 				admin.fail(h, "perm-effect give " + name + " minecraft:speed 2", "already have");
 				admin.run("perm-effect give " + name + " minecraft:night_vision");
+
+				// Admins edit name colors of others, without the player limits. The test world may still have this
+				// name in an earlier run's team, so the switch is confirmed.
+				String target = "@a[name=" + name + "]";
+				User someone = new User(h, "colorPlayer", PermissionLevel.ALL);
+				someone.fail(h, "prefix for " + target + " 'x'", "");
+				admin.run("prefix for " + target + " '&k&6Hi' confirm-team-switch");
+				admin.run("namecolor for " + target + " gold");
+				var team = h.getLevel().getServer().getScoreboard().getPlayersTeam(name);
+				h.assertTrue(team.getName().equals("nc_" + player[0].getUUID()) && team.getPlayerPrefix().getString().equals("Hi")
+					&& team.getColor().orElseThrow() == TeamColor.GOLD, "set by an admin");
+				admin.run("prefix for " + target + " reset");
+				admin.run("namecolor for " + target + " reset");
 				MobEffectInstance speed = player[0].getEffect(MobEffects.SPEED);
 				h.assertTrue(speed != null && speed.getAmplifier() == 1 && speed.isInfiniteDuration() && !speed.isVisible() && speed.showIcon(),
 					"given as infinite Speed II without particles: " + speed);

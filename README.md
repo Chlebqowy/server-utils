@@ -113,17 +113,25 @@ when it runs out. Instant effects like Instant Health can't be permanent.
 | `/chunkload add [name] [from] [to]` | Keep the chunk you are in loaded, or every chunk between two `x z` block positions |
 | `/chunkload list` | Your chunkloads with owners |
 | `/chunkload usage [player]` | Your chunk count, limit and number of chunkloads. Admins can name a player |
+| `/chunkload usage server` | Server total, chunks loaded now, and every player's usage. Click a name for their list |
 | `/chunkload merge <target> <source>` | Keep the target name and combine both sets of chunks. Removes the source |
 | `/chunkload list server` | Everyone's chunkloads |
+| `/chunkload list <player>` | One player's chunkloads, online or not |
 | `/chunkload info <name>` | Details, overlaps, and buttons to pause, rename and remove |
 | `/chunkload rename <name> <new name>` | |
 | `/chunkload pause\|resume\|remove <name>` | |
+| `/chunkload removeall [player]` | Remove all your chunkloads, or (admins) a player's. Shows what goes and asks to confirm |
 | `/chunkload fakeplayer <name> set [x y z]` | Fake player at a position, or where you stand. `clear` removes it |
 | `/chunkload chest <name> set [x y z]` | Set the chest at a position or the one you look at |
 | `/chunkload chest <name> remove` | Remove the condition without breaking the chest |
 
 Ranges include the entire chunk containing each corner, in either order. For example,
 `/chunkload add Farm -1 5 16 9` covers x -16 through 31 and z 0 through 15.
+Admins can add a chunkload for someone else by ending `add` with `for <player>`:
+`/chunkload add Farm 0 0 32 32 for Alex`. It counts towards that player's limit, and the admin bypass applies.
+`list server|<player>` and `usage server` follow `public-server-list`. `usage <player>` and `removeall <player>`
+are for admins. The player can be online, an existing chunkload owner, or anyone the server has seen.
+
 Names are unique on the server and ignore case. Names with spaces need quotes: `"Iron Farm"`.
 Admins can use every command on everyone's chunkloads.
 
@@ -169,6 +177,15 @@ just to look, so a full chunkload stays stopped until somebody goes there and ma
 /suffix ' Builder'
 /prefix '{text:"[VIP] ",color:"gold",bold:true}'
 /namecolor reset
+```
+
+Admins set them for other players with `for <players>`, which takes names and selectors, and
+ignores the `name-colors` limits:
+
+```
+/namecolor for Alex gold
+/prefix for @a[team=] '&c[New] '
+/suffix for Alex reset
 ```
 
 Wrap prefix and suffix text in single quotes. Spaces inside the quotes are kept. Each player gets
