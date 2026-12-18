@@ -34,7 +34,7 @@ public class AfkInvSeeTests {
 		return player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.forLevel(permission));
 	}
 
-	private static void run(ServerPlayer player, PermissionLevel permission, String command) {
+	static void run(ServerPlayer player, PermissionLevel permission, String command) {
 		try {
 			player.level().getServer().getCommands().getDispatcher().execute(command, as(player, permission));
 		} catch (CommandSyntaxException e) {
@@ -42,7 +42,7 @@ public class AfkInvSeeTests {
 		}
 	}
 
-	private static boolean fails(ServerPlayer player, PermissionLevel permission, String command) {
+	static boolean fails(ServerPlayer player, PermissionLevel permission, String command) {
 		try {
 			player.level().getServer().getCommands().getDispatcher().execute(command, as(player, permission));
 			return false;

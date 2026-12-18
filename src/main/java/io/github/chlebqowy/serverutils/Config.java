@@ -31,6 +31,7 @@ public final class Config {
 		NAME_COLORS("name-colors", "What players may put in /namecolor, /prefix and /suffix"),
 		PERM_EFFECT("perm-effect", "Effects that admins give with /perm-effect and that last through death"),
 		AFK("afk", "Players who don't move or do anything for a while"),
+		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
 		public final String key;
@@ -61,6 +62,7 @@ public final class Config {
 	public static final Option<Access> AFK_COMMAND = access("afk", Access.ALL);
 	public static final Option<Access> INVSEE_COMMAND = access("invsee", Access.ADMIN);
 	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
+	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");
@@ -125,6 +127,15 @@ public final class Config {
 		"Don't show offline-mode players SkinsRestorer's warning about third-party launchers (TLauncher, SKLauncher).");
 	public static final Option<Boolean> SR_HIDE_UPDATE_WARNING = bool(Section.SKINSRESTORER, "hide-update-warning", true,
 		"Don't tell admins on join, or the console, that a newer SkinsRestorer exists. Newer releases are often for newer Minecraft versions.");
+
+	public static final Option<Integer> DUMMY_RESET_SECONDS = integer(Section.DUMMY, "reset-seconds", 5, 0, 600,
+		"A dummy not hit for this many seconds is back to full health. 0 never resets.");
+	public static final Option<Integer> DUMMY_RESPAWN_SECONDS = integer(Section.DUMMY, "respawn-seconds", 3, 0, 600,
+		"A dummy that died comes back after this many seconds, with the same armor. 0 never comes back.");
+	public static final Option<Boolean> DUMMY_DEATH_MESSAGE = bool(Section.DUMMY, "death-message", true,
+		"Everyone sees a dummy's death message, like a player's. The showDeathMessages game rule still applies.");
+	public static final Option<Boolean> DUMMY_DAMAGE_NUMBERS = bool(Section.DUMMY, "damage-numbers", true,
+		"Show the damage of each hit floating above the dummy, besides the action bar. Only its owner sees them.");
 
 	private Config() {
 	}

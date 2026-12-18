@@ -1,0 +1,582 @@
+package io.github.chlebqowy.serverutils;
+
+import static net.minecraft.commands.Commands.argument;
+import static net.minecraft.commands.Commands.literal;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandBuildContext;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.Mannequin;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * {@code /dummy}: a player-shaped target dummy (a vanilla mannequin) with a player's 20 health, that only its owner
+ * sees. Its owner gets the exact damage of every hit, and its time to die. Other players' clients never learn it exists:
+ * no rendering, no hitbox, and the server doesn't let it block their building or take their melee hits. Projectiles fly
+ * through it and still hit it, so it can't be used as a shield. Server thread only.
+ */
+public final class Dummies {
+	static final String TAG = "serverutils.dummy";
+	private static final String OWNER_TAG = "serverutils.dummy_owner:";
+	private static final String NUMBER_TAG = "serverutils.dummy_number";
+	private static final int NUMBER_TICKS = 20;
+	private static final List<String> MATERIALS = List.of("leather", "chainmail", "copper", "iron", "golden", "diamond", "netherite");
+	private static final Map<String, EquipmentSlot> SLOTS = Map.of(
+		"head", EquipmentSlot.HEAD, "chest", EquipmentSlot.CHEST, "legs", EquipmentSlot.LEGS, "feet", EquipmentSlot.FEET);
+	private static final Map<EquipmentSlot, String> PIECES = Map.of(
+		EquipmentSlot.HEAD, "helmet", EquipmentSlot.CHEST, "chestplate", EquipmentSlot.LEGS, "leggings", EquipmentSlot.FEET, "boots");
+
+	/** Dummies in loaded chunks, by entity UUID. */
+	private static final Map<UUID, Dummy> LOADED = new HashMap<>();
+	/** Floating damage numbers, by entity UUID. */
+	private static final Map<UUID, DamageNumber> NUMBERS = new HashMap<>();
+	private static final List<Respawn> RESPAWNS = new ArrayList<>();
+	private static final List<PendingHit> PENDING_HITS = new ArrayList<>();
+
+	private static final class Dummy {
+		final Mannequin entity;
+		final UUID owner;
+		long firstHit = -1;
+		long lastHit;
+		int hits;
+		float total;
+		/** Set at the start of a hit: the damage before armor. Negative when no hit is going on. */
+		float pendingBase = -1;
+		float pendingDamage;
+		/** Projectiles that already hit it while flying through. */
+		final Set<UUID> projectiles = new HashSet<>();
+
+		Dummy(Mannequin entity, UUID owner) {
+			this.entity = entity;
+			this.owner = owner;
+		}
+	}
+
+	private static final class DamageNumber {
+		final Display.TextDisplay display;
+		final UUID owner;
+		int age;
+
+		DamageNumber(Display.TextDisplay display, UUID owner) {
+			this.display = display;
+			this.owner = owner;
+		}
+	}
+
+	private record Respawn(ResourceKey<Level> level, Vec3 pos, float yRot, UUID owner, Component name,
+						   Map<EquipmentSlot, ItemStack> armor, long at) {
+	}
+
+	private Dummies() {
+	}
+
+	static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext context) {
+		LiteralArgumentBuilder<CommandSourceStack> armor = literal("armor");
+		armor.then(literal("none").executes(c -> setArmor(c.getSource(), "none")));
+		armor.then(literal("mine").executes(c -> setArmor(c.getSource(), "mine")));
+		for (String material : MATERIALS) {
+			armor.then(literal(material).executes(c -> setArmor(c.getSource(), material)));
+		}
+		SLOTS.forEach((name, slot) -> armor.then(literal(name).then(argument("item", ItemArgument.item(context))
+			.executes(c -> setPiece(c.getSource(), slot, ItemArgument.getItem(c, "item").createItemStack(1))))));
+		dispatcher.register(literal("dummy").requires(source -> ModCommands.allows(source, Config.DUMMY_COMMAND))
+			.executes(c -> spawn(c.getSource()))
+			.then(literal("remove").executes(c -> remove(c.getSource())))
+			.then(literal("reset").executes(c -> reset(c.getSource())))
+			.then(literal("help").executes(c -> help(c.getSource())))
+			.then(armor));
+	}
+
+	private static int help(CommandSourceStack source) {
+		MutableComponent message = ModCommands.title("Target dummy, only you can see it");
+		ModCommands.helpLine(message, "dummy", "make one in front of you, replacing your old one");
+		ModCommands.helpLine(message, "dummy armor <material|mine|none>", "a full set, or a copy of what you wear");
+		ModCommands.helpLine(message, "dummy armor <head|chest|legs|feet> <item>", "one piece, enchantments allowed");
+		ModCommands.helpLine(message, "dummy reset", "back to full health");
+		ModCommands.helpLine(message, "dummy remove", "take it away");
+		source.sendSuccess(() -> message, false);
+		return 1;
+	}
+
+	// Commands
+
+	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
+		Map<EquipmentSlot, ItemStack> armor = current(player.getUUID()).map(Dummies::armorOf).orElseGet(Map::of);
+		removeAll(player.getUUID());
+		Vec3 ahead = Vec3.directionFromRotation(0, player.getYRot()).scale(2.5);
+		Mannequin dummy = create(player.level(), player.position().add(ahead), player.position(), player.getYRot() + 180,
+			player.getUUID(), Component.literal(player.getGameProfile().name() + "'s Dummy"), armor);
+		if (dummy == null) {
+			throw ModCommands.error("The dummy couldn't be made here.");
+		}
+		source.sendSuccess(() -> Component.literal("Made your target dummy. Only you can see it. ").withStyle(ChatFormatting.GRAY)
+			.append(ModCommands.button("help", "dummy help", true)), false);
+		return 1;
+	}
+
+	private static int remove(CommandSourceStack source) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
+		if (removeAll(player.getUUID()) == 0) {
+			throw ModCommands.error("You have no dummy here.");
+		}
+		source.sendSuccess(() -> Component.literal("Removed your dummy.").withStyle(ChatFormatting.GRAY), false);
+		return 1;
+	}
+
+	private static int reset(CommandSourceStack source) throws CommandSyntaxException {
+		Dummy dummy = mine(source);
+		heal(dummy);
+		source.sendSuccess(() -> Component.literal("Your dummy is back to full health.").withStyle(ChatFormatting.GRAY), false);
+		return 1;
+	}
+
+	private static int setArmor(CommandSourceStack source, String material) throws CommandSyntaxException {
+		Dummy dummy = mine(source);
+		for (EquipmentSlot slot : PIECES.keySet()) {
+			ItemStack stack = switch (material) {
+				case "none" -> ItemStack.EMPTY;
+				case "mine" -> source.getPlayerOrException().getItemBySlot(slot).copy();
+				default -> BuiltInRegistries.ITEM.getOptional(Identifier.withDefaultNamespace(material + "_" + PIECES.get(slot)))
+					.map(Item::getDefaultInstance).orElse(ItemStack.EMPTY);
+			};
+			dummy.entity.setItemSlot(slot, stack);
+		}
+		source.sendSuccess(() -> Component.literal(switch (material) {
+			case "none" -> "Took your dummy's armor off.";
+			case "mine" -> "Your dummy wears a copy of your armor.";
+			default -> "Your dummy wears " + material + " armor.";
+		}).withStyle(ChatFormatting.GRAY), false);
+		return 1;
+	}
+
+	private static int setPiece(CommandSourceStack source, EquipmentSlot slot, ItemStack stack) throws CommandSyntaxException {
+		Dummy dummy = mine(source);
+		dummy.entity.setItemSlot(slot, stack);
+		source.sendSuccess(() -> Component.literal("Your dummy wears ").withStyle(ChatFormatting.GRAY)
+			.append(stack.getDisplayName()).append(Component.literal(".").withStyle(ChatFormatting.GRAY)), false);
+		return 1;
+	}
+
+	private static Dummy mine(CommandSourceStack source) throws CommandSyntaxException {
+		return current(source.getPlayerOrException().getUUID())
+			.orElseThrow(() -> ModCommands.error("You have no dummy here. /dummy makes one."));
+	}
+
+	private static Optional<Dummy> current(UUID owner) {
+		return LOADED.values().stream().filter(dummy -> dummy.owner.equals(owner) && dummy.entity.isAlive()).findFirst();
+	}
+
+	private static Map<EquipmentSlot, ItemStack> armorOf(Dummy dummy) {
+		Map<EquipmentSlot, ItemStack> armor = new EnumMap<>(EquipmentSlot.class);
+		for (EquipmentSlot slot : PIECES.keySet()) {
+			armor.put(slot, dummy.entity.getItemBySlot(slot).copy());
+		}
+		return armor;
+	}
+
+	/** Removes the owner's loaded dummies and any waiting to come back. Unloaded ones go when their chunk loads. */
+	private static int removeAll(UUID owner) {
+		int removed = 0;
+		for (Dummy dummy : List.copyOf(LOADED.values())) {
+			if (dummy.owner.equals(owner)) {
+				dummy.entity.discard();
+				LOADED.remove(dummy.entity.getUUID());
+				removed++;
+			}
+		}
+		RESPAWNS.removeIf(respawn -> respawn.owner().equals(owner));
+		return removed;
+	}
+
+	public static @Nullable Mannequin create(ServerLevel level, Vec3 pos, Vec3 fallback, float yRot, UUID owner,
+											 Component name, Map<EquipmentSlot, ItemStack> armor) {
+		Mannequin dummy = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
+		if (dummy == null) {
+			return null;
+		}
+		dummy.snapTo(pos.x, pos.y, pos.z, yRot, 0);
+		if (!level.noCollision(dummy)) {
+			dummy.snapTo(fallback.x, fallback.y, fallback.z, yRot, 0);
+		}
+		dummy.setYHeadRot(yRot);
+		dummy.setYBodyRot(yRot);
+		dummy.setCustomName(name);
+		dummy.setCustomNameVisible(true);
+		dummy.setImmovable(true);
+		// Its sounds would reach other players; its owner gets them alone.
+		dummy.setSilent(true);
+		dummy.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+		dummy.addTag(TAG);
+		dummy.addTag(OWNER_TAG + owner);
+		armor.forEach(dummy::setItemSlot);
+		Dummy state = new Dummy(dummy, owner);
+		LOADED.put(dummy.getUUID(), state);
+		setUp(state);
+		level.addFreshEntity(dummy);
+		return dummy;
+	}
+
+	/** What every dummy needs again after loading: fields that aren't saved. */
+	private static void setUp(Dummy dummy) {
+		dummy.entity.blocksBuilding = false;
+		describe(dummy);
+	}
+
+	// Who sees it
+
+	/** The owner of a dummy or damage number, so only they are sent it. Null for every other entity. */
+	public static @Nullable UUID ownerOf(Entity entity) {
+		if (entity instanceof Mannequin) {
+			Dummy dummy = LOADED.get(entity.getUUID());
+			return dummy != null ? dummy.owner : ownerFromTags(entity);
+		}
+		if (entity instanceof Display.TextDisplay) {
+			DamageNumber number = NUMBERS.get(entity.getUUID());
+			if (number != null) {
+				return number.owner;
+			}
+			// A leftover number nobody should see; it is removed when it loads.
+			return entity.entityTags().contains(NUMBER_TAG) ? net.minecraft.util.Util.NIL_UUID : null;
+		}
+		return null;
+	}
+
+	private static @Nullable UUID ownerFromTags(Entity entity) {
+		if (!entity.entityTags().contains(TAG)) {
+			return null;
+		}
+		for (String tag : entity.entityTags()) {
+			if (tag.startsWith(OWNER_TAG)) {
+				try {
+					return UUID.fromString(tag.substring(OWNER_TAG.length()));
+				} catch (IllegalArgumentException e) {
+					return net.minecraft.util.Util.NIL_UUID;
+				}
+			}
+		}
+		return net.minecraft.util.Util.NIL_UUID;
+	}
+
+	public static boolean isDummy(Entity entity) {
+		return entity instanceof Mannequin && (LOADED.containsKey(entity.getUUID()) || entity.entityTags().contains(TAG));
+	}
+
+	// Hits
+
+	/** Other players' melee, sweeps included, can't reach a dummy they can't see. */
+	static boolean allowDamage(LivingEntity entity, DamageSource source) {
+		Dummy dummy = LOADED.get(entity.getUUID());
+		return dummy == null || !(source.getDirectEntity() instanceof ServerPlayer player) || player.getUUID().equals(dummy.owner);
+	}
+
+	/** Start of {@code LivingEntity.actuallyHurt}: the damage before armor. */
+	public static void hurtStart(LivingEntity entity, float damage) {
+		if (entity instanceof Mannequin) {
+			Dummy dummy = LOADED.get(entity.getUUID());
+			if (dummy != null) {
+				dummy.pendingBase = damage;
+				dummy.pendingDamage = 0;
+			}
+		}
+	}
+
+	/** The damage after armor, enchantments and effects, as the combat tracker records it. */
+	public static void hurtRecorded(LivingEntity entity, float damage) {
+		if (entity instanceof Mannequin) {
+			Dummy dummy = LOADED.get(entity.getUUID());
+			if (dummy != null && dummy.pendingBase >= 0) {
+				dummy.pendingDamage = damage;
+			}
+		}
+	}
+
+	/** End of {@code actuallyHurt}: tells the owner. Also runs for the killing hit, before the death. */
+	public static void hurtEnd(LivingEntity entity) {
+		if (!(entity instanceof Mannequin)) {
+			return;
+		}
+		Dummy dummy = LOADED.get(entity.getUUID());
+		if (dummy == null || dummy.pendingBase < 0) {
+			return;
+		}
+		float base = dummy.pendingBase;
+		float damage = dummy.pendingDamage;
+		dummy.pendingBase = -1;
+		long now = entity.level().getGameTime();
+		if (dummy.firstHit < 0) {
+			dummy.firstHit = now;
+		}
+		dummy.lastHit = now;
+		dummy.hits++;
+		dummy.total += damage;
+		describe(dummy);
+		ServerPlayer owner = entity.level().getServer().getPlayerList().getPlayer(dummy.owner);
+		if (owner == null) {
+			return;
+		}
+		MutableComponent bar = Component.literal("-" + number(damage)).withStyle(damage > 0 ? ChatFormatting.RED : ChatFormatting.GRAY);
+		if (base - damage > 0.005F) {
+			bar.append(Component.literal(" (" + number(base) + " before armor)").withStyle(ChatFormatting.GRAY));
+		}
+		bar.append(Component.literal("  " + number(Math.max(0, entity.getHealth())) + " / " + number(entity.getMaxHealth()) + " HP")
+			.withStyle(ChatFormatting.GRAY));
+		owner.sendOverlayMessage(bar);
+		if (entity.getHealth() > 0) {
+			sound(owner, entity, SoundEvents.PLAYER_HURT);
+		}
+		if (Config.DUMMY_DAMAGE_NUMBERS.get() && entity.level() instanceof ServerLevel level) {
+			showNumber(level, dummy, damage);
+		}
+	}
+
+	/**
+	 * A projectile is about to check whether it hits this dummy. It never does, so it flies on; but if its path
+	 * crosses the dummy this tick, a copy of it hits the dummy at the end of the tick, so damage, owner and death message
+	 * are right.
+	 */
+	public static void projectilePassing(Projectile projectile, Entity entity) {
+		Dummy dummy = LOADED.get(entity.getUUID());
+		if (dummy == null || !dummy.entity.isAlive() || !(projectile.level() instanceof ServerLevel level)
+			|| projectile instanceof AbstractWindCharge || projectile instanceof FireworkRocketEntity || projectile instanceof FishingHook
+			|| dummy.projectiles.contains(projectile.getUUID())) {
+			return;
+		}
+		Vec3 from = projectile.position();
+		Vec3 to = from.add(projectile.getDeltaMovement());
+		AABB box = dummy.entity.getBoundingBox().inflate(0.3);
+		Optional<Vec3> hit = box.contains(from) ? Optional.of(from) : box.clip(from, to);
+		if (hit.isEmpty() || level.clip(new ClipContext(from, hit.get(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, projectile))
+			.getType() != HitResult.Type.MISS) {
+			return;
+		}
+		dummy.projectiles.add(projectile.getUUID());
+		Entity copy = projectile.getType().create(level, EntitySpawnReason.TRIGGERED);
+		if (copy instanceof Projectile copied) {
+			copied.restoreFrom(projectile);
+			copied.setPos(hit.get());
+			copied.setSilent(true);
+			// This runs while the game loops over nearby entities, so the hit (which adds a damage number) waits for
+			// the end of the tick.
+			PENDING_HITS.add(new PendingHit(copied, dummy.entity, hit.get()));
+		}
+	}
+
+	private record PendingHit(Projectile copy, Mannequin target, Vec3 at) {
+	}
+
+	private static void applyPendingHits() {
+		for (PendingHit hit : List.copyOf(PENDING_HITS)) {
+			if (hit.target().isAlive()) {
+				((ProjectileHit) hit.copy()).serverutils$onHitEntity(new EntityHitResult(hit.target(), hit.at()));
+			}
+			hit.copy().discard();
+		}
+		PENDING_HITS.clear();
+	}
+
+	/** Implemented by a mixin on {@code Projectile}: its protected {@code onHitEntity}. */
+	public interface ProjectileHit {
+		void serverutils$onHitEntity(EntityHitResult hit);
+	}
+
+	static void afterDeath(LivingEntity entity, DamageSource source) {
+		Dummy dummy = LOADED.get(entity.getUUID());
+		if (dummy == null || !(entity.level() instanceof ServerLevel level)) {
+			return;
+		}
+		MinecraftServer server = level.getServer();
+		if (Config.DUMMY_DEATH_MESSAGE.get() && level.getGameRules().get(GameRules.SHOW_DEATH_MESSAGES)) {
+			server.getPlayerList().broadcastSystemMessage(entity.getCombatTracker().getDeathMessage(), false);
+		}
+		ServerPlayer owner = server.getPlayerList().getPlayer(dummy.owner);
+		if (owner != null) {
+			long ticks = dummy.firstHit < 0 ? 0 : dummy.lastHit - dummy.firstHit;
+			MutableComponent message = Component.literal("Your dummy died ").withStyle(ChatFormatting.GRAY)
+				.append(Component.literal(number(ticks / 20F) + " s").withStyle(ChatFormatting.GOLD))
+				.append(Component.literal(" (" + ticks + (ticks == 1 ? " tick" : " ticks") + ") after the first hit: "
+					+ dummy.hits + (dummy.hits == 1 ? " hit, " : " hits, ") + number(dummy.total) + " damage"
+					+ (ticks > 0 ? ", " + number(dummy.total / (ticks / 20F)) + " damage/s" : "") + ".").withStyle(ChatFormatting.GRAY));
+			owner.sendSystemMessage(message);
+			sound(owner, entity, SoundEvents.PLAYER_DEATH);
+		}
+		int seconds = Config.DUMMY_RESPAWN_SECONDS.get();
+		if (seconds > 0) {
+			RESPAWNS.add(new Respawn(level.dimension(), entity.position(), entity.getYRot(), dummy.owner,
+				entity.getCustomName() == null ? Component.literal("Dummy") : entity.getCustomName(), armorOf(dummy),
+				level.getGameTime() + seconds * 20L));
+		}
+	}
+
+	// Ticking
+
+	static void tick(MinecraftServer server) {
+		applyPendingHits();
+		int resetTicks = Config.DUMMY_RESET_SECONDS.get() * 20;
+		for (Dummy dummy : LOADED.values()) {
+			if (resetTicks > 0 && dummy.hits > 0 && dummy.entity.isAlive()
+				&& dummy.entity.level().getGameTime() - dummy.lastHit >= resetTicks) {
+				heal(dummy);
+			}
+		}
+		// Discarding fires the unload event, which also edits NUMBERS: loop over a copy.
+		for (DamageNumber number : List.copyOf(NUMBERS.values())) {
+			Display.TextDisplay display = number.display;
+			if (++number.age >= NUMBER_TICKS || display.isRemoved()) {
+				NUMBERS.remove(display.getUUID());
+				display.discard();
+			} else {
+				display.setPos(display.getX(), display.getY() + 0.04, display.getZ());
+			}
+		}
+		for (Iterator<Respawn> it = RESPAWNS.iterator(); it.hasNext(); ) {
+			Respawn respawn = it.next();
+			ServerLevel level = server.getLevel(respawn.level());
+			if (level == null) {
+				it.remove();
+			} else if (level.getGameTime() >= respawn.at()) {
+				it.remove();
+				if (current(respawn.owner()).isEmpty() && level.isLoaded(net.minecraft.core.BlockPos.containing(respawn.pos()))) {
+					create(level, respawn.pos(), respawn.pos(), respawn.yRot(), respawn.owner(), respawn.name(), respawn.armor());
+				}
+			}
+		}
+	}
+
+	private static void heal(Dummy dummy) {
+		dummy.entity.setHealth(dummy.entity.getMaxHealth());
+		dummy.entity.setArrowCount(0);
+		dummy.entity.setStingerCount(0);
+		dummy.firstHit = -1;
+		dummy.hits = 0;
+		dummy.total = 0;
+		dummy.projectiles.clear();
+		describe(dummy);
+	}
+
+	private static void describe(Dummy dummy) {
+		dummy.entity.setDescription(Component.literal(number(Math.max(0, dummy.entity.getHealth())) + " / "
+			+ number(dummy.entity.getMaxHealth()) + " HP").withStyle(ChatFormatting.GRAY));
+		dummy.entity.setHideDescription(false);
+	}
+
+	private static void showNumber(ServerLevel level, Dummy dummy, float damage) {
+		Display.TextDisplay display = EntityTypes.TEXT_DISPLAY.create(level, EntitySpawnReason.TRIGGERED);
+		if (display == null) {
+			return;
+		}
+		Mannequin entity = dummy.entity;
+		double spread = 0.5;
+		display.setPos(entity.getX() + (level.getRandom().nextDouble() - 0.5) * spread, entity.getY() + 1.4,
+			entity.getZ() + (level.getRandom().nextDouble() - 0.5) * spread);
+		display.setText(Component.literal(number(damage)).withStyle(damage > 0 ? ChatFormatting.RED : ChatFormatting.GRAY, ChatFormatting.BOLD));
+		display.setBillboardConstraints(Display.BillboardConstraints.CENTER);
+		display.setBackgroundColor(0);
+		display.setFlags((byte) (Display.TextDisplay.FLAG_SHADOW | Display.TextDisplay.FLAG_SEE_THROUGH));
+		display.setPosRotInterpolationDuration(2);
+		display.addTag(NUMBER_TAG);
+		NUMBERS.put(display.getUUID(), new DamageNumber(display, dummy.owner));
+		level.addFreshEntity(display);
+	}
+
+	private static void sound(ServerPlayer owner, Entity at, SoundEvent sound) {
+		owner.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.PLAYERS,
+			at.getX(), at.getY(), at.getZ(), 1, 1, at.level().getRandom().nextLong()));
+	}
+
+	/** Up to two decimals, without trailing zeros: 6, 6.5, 6.25. */
+	public static String number(float value) {
+		String text = String.format(Locale.ROOT, "%.2f", value);
+		return text.contains(".") ? text.replaceAll("0+$", "").replaceAll("\\.$", "") : text;
+	}
+
+	// Loading
+
+	static void onLoad(Entity entity, ServerLevel level) {
+		if (entity instanceof Display.TextDisplay && entity.entityTags().contains(NUMBER_TAG) && !NUMBERS.containsKey(entity.getUUID())) {
+			entity.discard();
+			return;
+		}
+		if (!(entity instanceof Mannequin mannequin) || !entity.entityTags().contains(TAG) || LOADED.containsKey(entity.getUUID())) {
+			if (entity instanceof Mannequin && LOADED.containsKey(entity.getUUID())) {
+				setUp(LOADED.get(entity.getUUID()));
+			}
+			return;
+		}
+		UUID owner = ownerFromTags(entity);
+		// /dummy made a new one while this one was unloaded.
+		if (current(owner).isPresent()) {
+			entity.discard();
+			return;
+		}
+		Dummy dummy = new Dummy(mannequin, owner);
+		LOADED.put(entity.getUUID(), dummy);
+		setUp(dummy);
+	}
+
+	static void onUnload(Entity entity) {
+		Dummy dummy = LOADED.get(entity.getUUID());
+		if (dummy != null && dummy.entity == entity) {
+			LOADED.remove(entity.getUUID());
+		}
+		DamageNumber number = NUMBERS.get(entity.getUUID());
+		if (number != null && number.display == entity) {
+			NUMBERS.remove(entity.getUUID());
+		}
+	}
+
+	static void clear() {
+		LOADED.clear();
+		NUMBERS.clear();
+		RESPAWNS.clear();
+		PENDING_HITS.clear();
+	}
+}

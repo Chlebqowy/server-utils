@@ -3,6 +3,14 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.5.0 - 2026-12-18
+
+- `/dummy`: a target dummy with a player's health that only you can see, with `/dummy armor`
+- Exact damage of every hit for its owner, floating and on the action bar
+- Projectiles fly through it and still hit it; other players can't see, touch or hit it
+- Its death message goes to everyone, and its owner gets the time from first hit to death
+- New config section `dummy` and `commands dummy`
+
 ## 1.4.1 - 2026-12-18
 
 - Renamed to Chlebqowy Server Utils. The mod id, `/server-utils` and the config file stay the same

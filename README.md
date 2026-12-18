@@ -1,5 +1,10 @@
 # Chlebqowy Server Utils
 
+> **Opinionated, and made for my own server.** This is the set of server tweaks I want, built the way I
+> like them. It isn't meant to be a general-purpose mod: defaults, features and changes follow what my
+> server needs, and things can change or go away without notice. You're welcome to use it, read it or
+> fork it (MIT), but I don't take feature requests or promise support.
+
 Fabric mod for **dedicated servers**, Minecraft 26.3. Players need nothing installed.
 
 One mod with one config command. It combines Chunkload, Classic String Dupe and NameColors,
@@ -15,6 +20,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/perm-effect ...` | admin | Effects that last forever, even through death |
 | `/afk` | all | Mark yourself AFK until you do something |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
+| `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 | `/server-utils version [release]` | admin | The installed version and a release's changelog |
 
@@ -74,6 +80,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `afk` | `all` |
 | `invsee` | `admin` |
 | `endersee` | `admin` |
+| `dummy` | `all` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
 `serverutils:command.<name>` to give a command to more players or take it from some.
@@ -130,6 +137,15 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `kick-admins` | `false` | Admins are kicked too |
 | `announce` | `false` | Tell everyone in chat when someone goes AFK or comes back; otherwise only the player is told |
 
+### `dummy`
+
+| Option | Default | |
+| --- | --- | --- |
+| `reset-seconds` | `5` | A dummy not hit for this long is back to full health. `0` never resets |
+| `respawn-seconds` | `3` | A dummy that died comes back after this long, with the same armor. `0` never |
+| `death-message` | `true` | Everyone sees a dummy's death message, like a player's (the `showDeathMessages` game rule still applies) |
+| `damage-numbers` | `true` | Each hit's damage floats above the dummy, besides the action bar |
+
 ## Permanent effects
 
 ```
@@ -154,6 +170,33 @@ Players who don't move (any key), chat, use commands, use or hit things or click
 `minutes` are AFK: their tab list name gets a dark gray `[AFK]` after it, keeping their name color,
 prefix and suffix. Only turning the camera doesn't count, the same as the game's own idle kick. `/afk`
 marks you at once. Anything you do brings you back.
+
+## Target dummy
+
+```
+/dummy                                      a dummy 2.5 blocks in front of you, replacing your old one
+/dummy armor <leather|chainmail|copper|iron|golden|diamond|netherite>
+/dummy armor mine                           a copy of the armor you wear, enchantments included
+/dummy armor none
+/dummy armor <head|chest|legs|feet> <item>  one piece, e.g. diamond_chestplate[enchantments={protection:4}]
+/dummy reset                                back to full health
+/dummy remove
+```
+
+A player-shaped dummy (a vanilla mannequin) with a player's 20 health. Armor, enchantments and effects
+reduce damage exactly as they would for a player wearing them; the game's damage cooldown applies too.
+
+- **Only you see it.** Other players' clients are never told it exists: it doesn't render for them,
+  has no hitbox for them, doesn't stop them placing blocks, and their melee can't reach it.
+- **Every hit** shows its exact damage to you, floating above it and on your action bar, with the
+  damage before armor and the health left: `-6.25 (8 before armor)  13.75 / 20 HP`. Its health is
+  also under its name.
+- **Projectiles fly through it and still hit it.** Arrows, tridents and the like damage it but
+  keep flying, so it can't be used as a shield. Wind charges and fireworks just pass through.
+- **When it dies** everyone gets its death message, like a player's (`Chlebqowy's Dummy was slain by
+  Chlebqowy`). You get the time from the first hit to the death, in seconds and ticks, with the hits,
+  total damage and damage per second. Then it comes back after `respawn-seconds`.
+- Dummies keep their armor through restarts; nothing drops from them.
 
 ## Inventory and ender chest
 

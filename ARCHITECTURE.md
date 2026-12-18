@@ -50,6 +50,13 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 - AFK: `Afk` checks `ServerPlayer.getLastActionTime` (vanilla's idle timer) every second; `/afk` remembers when,
   and any later action clears it. `mixin/ServerPlayerMixin` returns the team-formatted name plus dark gray `[AFK]`
   from `getTabListDisplayName`; `Afk.refreshTabName` sends `UPDATE_DISPLAY_NAME` (also after name color changes).
+- Target dummies: `Dummies` (command, state of loaded dummies by entity UUID, damage numbers, respawns). Dummies are
+  mannequins tagged `serverutils.dummy` + `serverutils.dummy_owner:<uuid>`, so ownership survives restarts.
+  `mixin/DummyVisibilityMixin` (`Entity.broadcastToPlayer`: only the owner is sent the dummy and its numbers),
+  `mixin/DummyDamageMixin` (`actuallyHurt` head, `CombatTracker.recordDamage`, tail: exact damage including the
+  killing hit), `mixin/DummyProjectileMixin` (`Projectile.canHitEntity` false; a copy of the projectile hits the
+  dummy at the end of the tick, since `canHitEntity` runs inside the level's entity iteration). Fabric
+  `ALLOW_DAMAGE` blocks other players' melee, `AFTER_DEATH` broadcasts the death message and times the kill.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
@@ -65,7 +72,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 `./gradlew build` runs `runGameTest` (`src/gametest`): `ChunkloadTests`, `StringDupeTests` (the README farm
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag and kicks by backdating `lastActionTime`; online and offline
-inventory edits), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+inventory edits), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
+`SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.

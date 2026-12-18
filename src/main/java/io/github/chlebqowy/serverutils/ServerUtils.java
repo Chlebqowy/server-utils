@@ -1,5 +1,7 @@
 package io.github.chlebqowy.serverutils;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
@@ -27,6 +29,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			PermEffectCommand.register(dispatcher, context);
 			Afk.register(dispatcher);
 			InvSee.register(dispatcher);
+			Dummies.register(dispatcher, context);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			Changelog.onServerStart(server);
@@ -35,13 +38,19 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			ChunkloadManager.stop();
 			Afk.clear();
+			Dummies.clear();
 		});
 		ServerPlayerEvents.LEAVE.register(Afk::leave);
+		ServerEntityEvents.ENTITY_LOAD.register(Dummies::onLoad);
+		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> Dummies.onUnload(entity));
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> Dummies.allowDamage(entity, source));
+		ServerLivingEntityEvents.AFTER_DEATH.register(Dummies::afterDeath);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			ChunkloadManager.ifRunning(ChunkloadManager::tick);
 			StringDupeLog.tick();
 			PermEffects.tick(server);
 			Afk.tick(server);
+			Dummies.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {
