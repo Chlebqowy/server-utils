@@ -110,6 +110,9 @@ public final class NameColors {
 			Component result = text;
 			edit = key.equals("prefix") ? team -> team.setPlayerPrefix(result) : team -> team.setPlayerSuffix(result);
 		}
+		if (forOthers) {
+			AdminLog.log(source, "/" + key + " " + raw + " for " + String.join(", ", players.stream().map(NameAndId::name).toList()));
+		}
 		int changed = 0;
 		for (NameAndId player : players) {
 			String command = forOthers ? key + " for " + player.name() + " " + raw : key + " " + raw;

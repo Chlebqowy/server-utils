@@ -33,7 +33,10 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			PermEffects.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
-		ServerPlayerEvents.JOIN.register(PermEffects::apply);
+		ServerPlayerEvents.JOIN.register(player -> {
+			PermEffects.apply(player);
+			PlayerData.deliverNotices(player);
+		});
 		// Death clears every effect, so the new player object gets them back straight away.
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> PermEffects.apply(newPlayer));
 	}

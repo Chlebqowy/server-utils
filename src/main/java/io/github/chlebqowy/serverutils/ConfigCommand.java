@@ -27,7 +27,10 @@ public final class ConfigCommand {
 	}
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		LiteralArgumentBuilder<CommandSourceStack> root = literal(NAME).requires(ModCommands::isAdmin).executes(c -> overview(c.getSource()));
+		LiteralArgumentBuilder<CommandSourceStack> root = literal(NAME).requires(ModCommands::isAdmin).executes(c -> overview(c.getSource()))
+			.then(literal("log")
+				.executes(c -> showLog(c.getSource(), 50))
+				.then(argument("lines", IntegerArgumentType.integer(1, 1000)).executes(c -> showLog(c.getSource(), IntegerArgumentType.getInteger(c, "lines")))));
 		for (Config.Section section : Config.Section.values()) {
 			LiteralArgumentBuilder<CommandSourceStack> node = literal(section.key).executes(c -> showSection(c.getSource(), section));
 			section.options().forEach(option -> node.then(optionCommand(option)));
@@ -62,6 +65,7 @@ public final class ConfigCommand {
 				.append(Component.literal(" - " + section.description).withStyle(ChatFormatting.GRAY));
 		}
 		message.append(Component.literal("\nChanges apply at once. /" + NAME + " <section> <option> <value>").withStyle(ChatFormatting.GRAY));
+		message.append(Component.literal("\n/" + NAME + " log [lines] shows what admins did").withStyle(ChatFormatting.GRAY));
 		source.sendSuccess(() -> message, false);
 		return 1;
 	}
@@ -88,6 +92,27 @@ public final class ConfigCommand {
 		return 1;
 	}
 
+	/** The last lines of logs/server-utils-admin.log, oldest first. */
+	private static int showLog(CommandSourceStack source, int lines) throws CommandSyntaxException {
+		java.util.List<String> tail;
+		try {
+			tail = AdminLog.tail(lines);
+		} catch (IOException e) {
+			throw ModCommands.error("Could not read the admin log: " + e.getMessage());
+		}
+		MutableComponent message = ModCommands.title("Admin log, last " + tail.size() + (tail.size() == 1 ? " line" : " lines"));
+		if (tail.isEmpty()) {
+			message.append(Component.literal("\nNothing yet." + (Config.ADMIN_LOG.get() ? "" : " general admin-log is off.")).withStyle(ChatFormatting.GRAY));
+		}
+		for (String line : tail) {
+			int split = line.indexOf(' ', line.indexOf(' ') + 1);
+			message.append("\n").append(Component.literal(split < 0 ? "" : line.substring(0, split + 1)).withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(split < 0 ? line : line.substring(split + 1)));
+		}
+		source.sendSuccess(() -> message, false);
+		return tail.size();
+	}
+
 	private static MutableComponent optionLine(Config.Option<?> option) {
 		MutableComponent key = Component.literal(option.key).withStyle(style -> style
 			.withColor(ChatFormatting.AQUA)
@@ -112,6 +137,7 @@ public final class ConfigCommand {
 			ServerUtils.LOGGER.error("Could not save the config", e);
 			throw ModCommands.error(option.id() + " is now " + value + ", but only until the next restart: the config file could not be saved (see the log).");
 		}
+		AdminLog.log(source, "set " + option.id() + " to " + value);
 		source.sendSuccess(() -> Component.literal("Server Utils: " + option.id() + " is now " + value + "."), true);
 		return 1;
 	}

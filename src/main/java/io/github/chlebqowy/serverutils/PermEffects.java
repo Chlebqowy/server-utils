@@ -20,8 +20,11 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Effects given with {@code /perm-effect}, by player. Saved in {@code data/serverutils/perm_effects.dat}. They are given
- * as infinite effects and given back after death, milk, totems and {@code /effect clear}. Server thread only.
+ * Effects given with {@code /perm-effect}: one list for everyone and one per player. A player's own effect replaces
+ * everyone's of the same kind, and a player can be left out of single effects of everyone's list. Saved in
+ * {@code data/serverutils/perm_effects.dat}. They are given as infinite effects and given back after death, milk, totems
+ * and {@code /effect clear}. What was given is remembered, so a removed effect is also taken from a player who was
+ * offline at the time, when they join. Server thread only.
  */
 public final class PermEffects extends SavedData {
 	/** @param amplifier strength minus one, as Minecraft counts it */
@@ -36,69 +39,141 @@ public final class PermEffects extends SavedData {
 		}
 	}
 
-	public record Entry(UUID id, String name, List<Effect> effects) {
+	/**
+	 * @param excluded effects of everyone's list this player doesn't get
+	 * @param given what this last gave the player, to take away what is no longer on a list
+	 */
+	public record Entry(UUID id, String name, List<Effect> effects, List<Holder<MobEffect>> excluded, List<Effect> given) {
 		static final Codec<Entry> CODEC = RecordCodecBuilder.create(i -> i.group(
 			UUIDUtil.CODEC.fieldOf("id").forGetter(Entry::id),
 			Codec.STRING.fieldOf("name").forGetter(Entry::name),
-			Effect.CODEC.listOf().fieldOf("effects").forGetter(Entry::effects)
+			Effect.CODEC.listOf().fieldOf("effects").forGetter(Entry::effects),
+			MobEffect.CODEC.listOf().optionalFieldOf("excluded", List.of()).forGetter(Entry::excluded),
+			Effect.CODEC.listOf().optionalFieldOf("given", List.of()).forGetter(Entry::given)
 		).apply(i, Entry::new));
 
 		public Entry {
 			effects = List.copyOf(effects);
+			excluded = List.copyOf(excluded);
+			given = List.copyOf(given);
+		}
+
+		boolean isEmpty() {
+			return effects.isEmpty() && excluded.isEmpty() && given.isEmpty();
 		}
 	}
 
-	private static final Codec<PermEffects> CODEC = Entry.CODEC.listOf().fieldOf("players").codec()
-		.xmap(PermEffects::new, storage -> List.copyOf(storage.byId.values()));
+	private static final Codec<PermEffects> CODEC = RecordCodecBuilder.create(i -> i.group(
+		Entry.CODEC.listOf().fieldOf("players").forGetter(storage -> List.copyOf(storage.byId.values())),
+		Effect.CODEC.listOf().optionalFieldOf("everyone", List.of()).forGetter(storage -> List.copyOf(storage.everyone))
+	).apply(i, PermEffects::new));
 	public static final SavedDataType<PermEffects> TYPE = new SavedDataType<>(
-		Identifier.fromNamespaceAndPath(ServerUtils.ID, "perm_effects"), () -> new PermEffects(List.of()), CODEC, null
+		Identifier.fromNamespaceAndPath(ServerUtils.ID, "perm_effects"), () -> new PermEffects(List.of(), List.of()), CODEC, null
 	);
 
 	private static int ticks;
 
 	private final Map<UUID, Entry> byId = new LinkedHashMap<>();
+	private final List<Effect> everyone;
 
-	private PermEffects(List<Entry> entries) {
+	private PermEffects(List<Entry> entries, List<Effect> everyone) {
 		entries.forEach(entry -> byId.put(entry.id(), entry));
+		this.everyone = new ArrayList<>(everyone);
 	}
 
 	public static PermEffects get(MinecraftServer server) {
 		return server.getDataStorage().computeIfAbsent(TYPE);
 	}
 
-	public Collection<Entry> all() {
-		return byId.values();
+	/** Players with their own effects or left out of some of everyone's. */
+	public List<Entry> listed() {
+		return byId.values().stream().filter(entry -> !entry.effects().isEmpty() || !entry.excluded().isEmpty()).toList();
+	}
+
+	public List<Effect> everyone() {
+		return List.copyOf(everyone);
 	}
 
 	public List<Effect> of(UUID player) {
-		Entry entry = byId.get(player);
-		return entry == null ? List.of() : entry.effects();
+		return entry(player, "").effects();
+	}
+
+	public List<Holder<MobEffect>> excluded(UUID player) {
+		return entry(player, "").excluded();
 	}
 
 	public @Nullable Effect find(UUID player, Holder<MobEffect> effect) {
-		return of(player).stream().filter(e -> e.effect().equals(effect)).findFirst().orElse(null);
+		return find(of(player), effect);
 	}
 
-	/** Adds the effect, or changes its strength. Returns the one it replaced. */
+	public @Nullable Effect findEveryone(Holder<MobEffect> effect) {
+		return find(everyone, effect);
+	}
+
+	/** What the player should have: everyone's list without what they are left out of, with their own on top. */
+	public List<Effect> effective(UUID player) {
+		Map<Holder<MobEffect>, Effect> effects = new LinkedHashMap<>();
+		List<Holder<MobEffect>> excluded = excluded(player);
+		everyone.stream().filter(effect -> !excluded.contains(effect.effect())).forEach(effect -> effects.put(effect.effect(), effect));
+		of(player).forEach(effect -> effects.put(effect.effect(), effect));
+		return List.copyOf(effects.values());
+	}
+
+	/** Adds the effect to the player's own list, or changes its strength, and includes them in everyone's again. */
 	public @Nullable Effect put(UUID player, String name, Effect effect) {
-		Effect previous = find(player, effect.effect());
-		List<Effect> effects = new ArrayList<>(of(player));
+		Entry entry = entry(player, name);
+		Effect previous = find(entry.effects(), effect.effect());
+		List<Effect> effects = new ArrayList<>(entry.effects());
 		effects.removeIf(e -> e.effect().equals(effect.effect()));
 		effects.add(effect);
-		byId.put(player, new Entry(player, name, effects));
-		setDirty();
+		List<Holder<MobEffect>> excluded = new ArrayList<>(entry.excluded());
+		excluded.remove(effect.effect());
+		update(new Entry(player, name, effects, excluded, entry.given()));
 		return previous;
 	}
 
 	public @Nullable Effect remove(UUID player, Holder<MobEffect> effect) {
-		Effect previous = find(player, effect);
+		Entry entry = entry(player, "");
+		Effect previous = find(entry.effects(), effect);
 		if (previous != null) {
-			List<Effect> effects = new ArrayList<>(of(player));
+			List<Effect> effects = new ArrayList<>(entry.effects());
 			effects.remove(previous);
-			if (effects.isEmpty()) {
-				byId.remove(player);
-			} else {
-				byId.put(player, new Entry(player, byId.get(player).name(), effects));
+			update(new Entry(player, entry.name(), effects, entry.excluded(), entry.given()));
+		}
+		return previous;
+	}
+
+	/** Leaves the player out of this effect of everyone's list. False if they already were. */
+	public boolean exclude(UUID player, String name, Holder<MobEffect> effect) {
+		Entry entry = entry(player, name);
+		if (entry.excluded().contains(effect)) {
+			return false;
+		}
+		List<Holder<MobEffect>> excluded = new ArrayList<>(entry.excluded());
+		excluded.add(effect);
+		update(new Entry(player, name, entry.effects(), excluded, entry.given()));
+		return true;
+	}
+
+	public @Nullable Effect putEveryone(Effect effect) {
+		Effect previous = findEveryone(effect.effect());
+		everyone.removeIf(e -> e.effect().equals(effect.effect()));
+		everyone.add(effect);
+		setDirty();
+		return previous;
+	}
+
+	public @Nullable Effect removeEveryone(Holder<MobEffect> effect) {
+		Effect previous = findEveryone(effect);
+		if (previous != null) {
+			everyone.remove(previous);
+			// Nobody needs to be left out of an effect that is gone.
+			for (Entry entry : List.copyOf(byId.values())) {
+				if (entry.excluded().contains(effect)) {
+					List<Holder<MobEffect>> excluded = new ArrayList<>(entry.excluded());
+					excluded.remove(effect);
+					update(new Entry(entry.id(), entry.name(), entry.effects(), excluded, entry.given()));
+				}
 			}
 			setDirty();
 		}
@@ -116,15 +191,22 @@ public final class PermEffects extends SavedData {
 		server.getPlayerList().getPlayers().forEach(PermEffects::apply);
 	}
 
-	/** Gives the player any of their permanent effects that are missing, weaker or styled differently. */
+	/**
+	 * Takes away what this gave and is no longer on a list, then gives effects that are missing, weaker or styled
+	 * differently.
+	 */
 	public static void apply(ServerPlayer player) {
-		for (Effect effect : get(player.level().getServer()).of(player.getUUID())) {
-			if (!Config.PERM_EFFECTS.get()) {
-				takeAway(player, effect);
-				continue;
+		PermEffects storage = get(player.level().getServer());
+		List<Effect> wanted = Config.PERM_EFFECTS.get() ? storage.effective(player.getUUID()) : List.of();
+		Entry entry = storage.entry(player.getUUID(), player.getGameProfile().name());
+		for (Effect given : entry.given()) {
+			if (!wanted.contains(given)) {
+				takeAway(player, given);
 			}
-			boolean particles = Config.PERM_PARTICLES.get();
-			boolean icon = Config.PERM_ICON.get();
+		}
+		boolean particles = Config.PERM_PARTICLES.get();
+		boolean icon = Config.PERM_ICON.get();
+		for (Effect effect : wanted) {
 			MobEffectInstance current = player.getEffect(effect.effect());
 			// A stronger effect from a potion or beacon is left alone. Ours comes back when it runs out.
 			if (current == null || current.getAmplifier() < effect.amplifier() || current.getAmplifier() == effect.amplifier()
@@ -132,13 +214,34 @@ public final class PermEffects extends SavedData {
 				player.addEffect(new MobEffectInstance(effect.effect(), MobEffectInstance.INFINITE_DURATION, effect.amplifier(), false, particles, icon));
 			}
 		}
+		if (!entry.given().equals(wanted)) {
+			storage.update(new Entry(entry.id(), player.getGameProfile().name(), entry.effects(), entry.excluded(), wanted));
+		}
 	}
 
 	/** Removes the effect from the player if it is the infinite one this gave, and leaves potions and beacons alone. */
-	public static void takeAway(ServerPlayer player, Effect effect) {
+	static void takeAway(ServerPlayer player, Effect effect) {
 		MobEffectInstance current = player.getEffect(effect.effect());
 		if (current != null && current.isInfiniteDuration() && current.getAmplifier() == effect.amplifier()) {
 			player.removeEffect(effect.effect());
 		}
+	}
+
+	private Entry entry(UUID player, String name) {
+		Entry entry = byId.get(player);
+		return entry != null ? entry : new Entry(player, name, List.of(), List.of(), List.of());
+	}
+
+	private void update(Entry entry) {
+		if (entry.isEmpty()) {
+			byId.remove(entry.id());
+		} else {
+			byId.put(entry.id(), entry);
+		}
+		setDirty();
+	}
+
+	private static @Nullable Effect find(Collection<Effect> effects, Holder<MobEffect> effect) {
+		return effects.stream().filter(e -> e.effect().equals(effect)).findFirst().orElse(null);
 	}
 }

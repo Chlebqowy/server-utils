@@ -31,11 +31,24 @@ Everything is set with `/server-utils`. A change applies at once and is saved in
 
 The first start takes the settings from an old `config/chunkload.json`.
 
+### Admin log
+
+Config changes, permanent effects, name colors set for others and every change to someone else's
+chunkload are written to `logs/server-utils-admin.log` with the time and who did it. Read it in game:
+
+```
+/server-utils log          last 50 lines
+/server-utils log 200      last 200 lines (up to 1000)
+```
+
+Over 5 MB the file moves to `server-utils-admin.1.log`.
+
 ### `general`
 
 | Option | Default | |
 | --- | --- | --- |
 | `admin-permission-level` | `3` | Operator level that counts as admin |
+| `admin-log` | `true` | Write admin actions to `logs/server-utils-admin.log` |
 
 ### `commands`
 
@@ -58,9 +71,10 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | --- | --- | --- |
 | `public-server-list` | `true` | Everyone can see all chunkloads, with coordinates. When false, only admins |
 | `max-chunks-server` | `16` | Most chunks of all chunkloads together |
-| `max-chunks-player` | `8` | Most chunks of one player. A chunk in two of their chunkloads counts once |
+| `max-chunks-player` | `8` | Most chunks of one player, unless `/chunkload limit` sets their own. A chunk in two of their chunkloads counts once |
 | `admins-bypass-limits` | `true` | Admins can go over both limits. Their chunks still count |
 | `allow-overlap` | `true` | A player's chunkloads may share chunks |
+| `notify-owners` | `true` | Tell players when an admin adds, changes or removes their chunkloads or limit. Offline players are told when they join |
 | `fake-players` | `true` | When false, fake player positions are kept but ignored |
 | `keep-server-awake` | `true` | Keep an empty server ticking while something is loaded, ignoring `pause-when-empty-seconds` |
 | `chest-check-ticks` | `20` | How often loaded chests are checked |
@@ -96,12 +110,17 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 ## Permanent effects
 
 ```
-/perm-effect give <players> <effect> [strength]    strength 1 is the normal effect, 2 is level II
-/perm-effect remove <players> <effect>|all
-/perm-effect list [players]                        with [x] buttons to remove one
+/perm-effect give <players>|@everyone <effect> [strength]    strength 1 is the normal effect, 2 is level II
+/perm-effect remove <players>|@everyone <effect>|all
+/perm-effect list [players]                                  with [x] buttons to remove one
 ```
 
-Players can be offline. Their effects start when they join. After death they are back at
+`@everyone` effects go to every player, new ones included. A player's own effect of the same kind
+replaces everyone's. Removing an effect from a player also leaves them out of everyone's; giving it to
+them again brings it back.
+
+Players can be offline. Their effects start when they join, and effects removed while they were away
+are taken off then. After death they are back at
 once, and after milk or a totem within `check-ticks`. Giving an effect again changes its
 strength. A stronger potion or beacon effect is left alone and the permanent one comes back
 when it runs out. Instant effects like Instant Health can't be permanent.
@@ -117,7 +136,8 @@ when it runs out. Instant effects like Instant Health can't be permanent.
 | `/chunkload merge <target> <source>` | Keep the target name and combine both sets of chunks. Removes the source |
 | `/chunkload list server` | Everyone's chunkloads |
 | `/chunkload list <player>` | One player's chunkloads, online or not |
-| `/chunkload info <name>` | Details, overlaps, and buttons to pause, rename and remove |
+| `/chunkload info <name>` | Details, overlaps, farm load, and buttons to pause, rename and remove |
+| `/chunkload limit <player> [chunks\|reset]` | Admins: show or set one player's chunk limit, replacing `max-chunks-player` for them |
 | `/chunkload rename <name> <new name>` | |
 | `/chunkload pause\|resume\|remove <name>` | |
 | `/chunkload removeall [player]` | Remove all your chunkloads, or (admins) a player's. Shows what goes and asks to confirm |
@@ -131,6 +151,16 @@ Admins can add a chunkload for someone else by ending `add` with `for <player>`:
 `/chunkload add Farm 0 0 32 32 for Alex`. It counts towards that player's limit, and the admin bypass applies.
 `list server|<player>` and `usage server` follow `public-server-list`. `usage <player>` and `removeall <player>`
 are for admins. The player can be online, an existing chunkload owner, or anyone the server has seen.
+
+### Farm load
+
+`/chunkload info` shows what is in the chunkload's loaded chunks: mobs, dropped items, block entities
+(hoppers, furnaces, chests...) and redstone blocks, counted per kind of block, most first:
+`40 Redstone Wire, 12 Redstone Repeater, 6 Piston, 1 Lectern`. Redstone blocks are everything that gives
+or follows a signal: dust, torches, repeaters, comparators, observers, levers, buttons, plates, lecterns,
+sculk sensors, pistons, dispensers, droppers, crafters, hoppers, lamps, copper bulbs, note blocks, doors,
+trapdoors, gates, powered rails, bells, TNT and command blocks. `/chunkload usage server` shows the same
+totals per player; hover over them for the redstone per kind. Unloaded chunks are skipped, never loaded.
 
 Names are unique on the server and ignore case. Names with spaces need quotes: `"Iron Farm"`.
 Admins can use every command on everyone's chunkloads.

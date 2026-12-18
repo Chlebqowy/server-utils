@@ -8,6 +8,8 @@ import io.github.chlebqowy.serverutils.Chunkload;
 import io.github.chlebqowy.serverutils.ChunkloadManager;
 import io.github.chlebqowy.serverutils.ChunkloadStorage;
 import io.github.chlebqowy.serverutils.Config;
+import io.github.chlebqowy.serverutils.FarmLoad;
+import io.github.chlebqowy.serverutils.PlayerData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -276,6 +278,15 @@ public class ChunkloadTests {
 		admin.run("chunkload add ranged 172000 0 172016 0 for otherOwner");
 		h.assertTrue(find("ranged").chunks().size() == 2 && find("ranged").owner().equals(owner.player.getUUID()), "range for someone else");
 		player.fail(h, "chunkload add stolen 173000 0 for otherOwner", "");
+		PlayerData notices = PlayerData.get(h.getLevel().getServer());
+		h.assertTrue(notices.notices(owner.player.getUUID()).stream().anyMatch(n -> n.contains("otherAdmin: Added chunkload \"given\" for you")),
+			"offline owner is told later: " + notices.notices(owner.player.getUUID()));
+
+		admin.run("chunkload limit otherOwner 5");
+		owner.fail(h, "chunkload add more 174000 0 174016 0", "would have 6 of at most 5");
+		h.assertTrue(admin.run("chunkload limit otherOwner") == 5, "custom limit");
+		admin.run("chunkload limit otherOwner reset");
+		h.assertTrue(admin.run("chunkload limit otherOwner") == 8 && admin.lastReply().contains("the default"), admin.lastReply());
 
 		player.run("chunkload list otherOwner");
 		h.assertTrue(player.lastReply().contains("otherOwner's chunkloads (4/8 chunks)") && player.lastReply().contains("given by otherOwner"), player.lastReply());
@@ -289,7 +300,43 @@ public class ChunkloadTests {
 		h.assertTrue(admin.run("chunkload removeall otherOwner confirm") == 3, "removes all");
 		h.assertTrue(find("mine") == null && find("given") == null && find("ranged") == null, "all gone");
 		owner.fail(h, "chunkload removeall confirm", "no chunkloads");
+		h.assertTrue(notices.notices(owner.player.getUUID()).stream().anyMatch(n -> n.contains("Removed all your chunkloads")), "told about removeall");
+		PlayerData.deliverNotices(owner.player);
+		h.assertTrue(notices.notices(owner.player.getUUID()).isEmpty(), "delivered at join");
 		h.succeed();
+	}
+
+	@GameTest(maxTicks = 600)
+	public void loadCountsRedstoneByType(GameTestHelper h) {
+		User admin = admin(h, "loadAdmin");
+		ServerLevel level = h.getLevel();
+		h.startSequence()
+			.thenExecute(() -> admin.run("chunkload add load 43200 0")) // Chunk 2700
+			.thenWaitUntil(() -> await(h, ticking(h, 2700), "should tick"))
+			.thenExecute(() -> {
+				List<BlockState> blocks = List.of(Blocks.REPEATER.defaultBlockState(), Blocks.REPEATER.defaultBlockState(),
+					Blocks.REDSTONE_TORCH.defaultBlockState(), Blocks.REDSTONE_BLOCK.defaultBlockState(), Blocks.PISTON.defaultBlockState(),
+					Blocks.LECTERN.defaultBlockState(), Blocks.OAK_DOOR.defaultBlockState(), Blocks.STONE.defaultBlockState());
+				// On stone, so nothing pops off when something nearby updates.
+				for (int i = 0; i < blocks.size(); i++) {
+					level.setBlock(new BlockPos(43202 + i * 2, 99, 8), Blocks.STONE.defaultBlockState(), 2 | 16);
+					level.setBlock(new BlockPos(43202 + i * 2, 100, 8), blocks.get(i), 2 | 16);
+				}
+				FarmLoad load = FarmLoad.measure(level.getServer(), List.of(find("load")));
+				var counts = load.redstone();
+				h.assertTrue(counts.getOrDefault(Blocks.REPEATER, 0) == 2 && counts.getOrDefault(Blocks.REDSTONE_TORCH, 0) == 1
+					&& counts.getOrDefault(Blocks.REDSTONE_BLOCK, 0) == 1 && counts.getOrDefault(Blocks.PISTON, 0) == 1
+					&& counts.getOrDefault(Blocks.LECTERN, 0) == 1 && counts.getOrDefault(Blocks.OAK_DOOR, 0) == 1
+					&& !counts.containsKey(Blocks.STONE), "by type: " + load.redstoneByType());
+				admin.run("chunkload info load");
+				h.assertTrue(admin.lastReply().contains("Redstone: 2 Redstone Repeater") && admin.lastReply().contains("1 Lectern"), admin.lastReply());
+				for (int i = 0; i < blocks.size(); i++) {
+					level.setBlock(new BlockPos(43202 + i * 2, 100, 8), Blocks.AIR.defaultBlockState(), 2 | 16);
+					level.setBlock(new BlockPos(43202 + i * 2, 99, 8), Blocks.AIR.defaultBlockState(), 2 | 16);
+				}
+				admin.run("chunkload remove load");
+			})
+			.thenSucceed();
 	}
 
 	@GameTest(maxTicks = 600)

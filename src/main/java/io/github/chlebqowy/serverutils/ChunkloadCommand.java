@@ -6,6 +6,7 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -67,6 +68,11 @@ public final class ChunkloadCommand {
 							(c, owner) -> add(c, getString(c, "name"), column(c, "from"), column(c, "from"), owner))
 						.then(forOwner(argument("to", ColumnPosArgument.columnPos()),
 							(c, owner) -> add(c, getString(c, "name"), column(c, "from"), column(c, "to"), owner))))))
+			.then(literal("limit").requires(ChunkloadCommand::isAdmin).then(ownerArgument()
+				.executes(c -> limit(c.getSource(), resolveOwner(c), Optional.empty(), false))
+				.then(literal("reset").executes(c -> limit(c.getSource(), resolveOwner(c), Optional.empty(), true)))
+				.then(argument("chunks", IntegerArgumentType.integer(0, 1_000_000))
+					.executes(c -> limit(c.getSource(), resolveOwner(c), Optional.of(IntegerArgumentType.getInteger(c, "chunks")), true)))))
 			.then(literal("removeall")
 				.executes(c -> removeAll(c.getSource(), owner(c.getSource()), false))
 				.then(literal("confirm").executes(c -> removeAll(c.getSource(), owner(c.getSource()), true)))
@@ -228,7 +234,7 @@ public final class ChunkloadCommand {
 
 		int playerTotal = manager.chunkCountWith(owner, level.dimension(), chunks);
 		int serverTotal = manager.serverChunkCountWith(level.dimension(), chunks);
-		int playerLimit = Config.MAX_CHUNKS_PLAYER.get();
+		int playerLimit = manager.playerLimit(owner);
 		int serverLimit = Config.MAX_CHUNKS_SERVER.get();
 		boolean overPlayerLimit = playerTotal > playerLimit;
 		boolean overServerLimit = serverTotal > serverLimit && serverTotal > manager.serverChunkCount();
@@ -251,6 +257,9 @@ public final class ChunkloadCommand {
 			}
 			return overlaps.isEmpty() ? message : message.append("\n").append(overlapWarning(source, overlaps));
 		}, !own);
+		if (!own) {
+			tellOwner(source, owner, newOwner.name(), "Added chunkload \"" + name + "\" for you: " + area(chunkload) + ".");
+		}
 		return chunks.size();
 	}
 
@@ -322,6 +331,9 @@ public final class ChunkloadCommand {
 		manager.removeAll(chunkloads);
 		source.sendSuccess(() -> Component.literal("Removed " + chunkloads.size() + (chunkloads.size() == 1 ? " chunkload" : " chunkloads")
 			+ (own ? "" : " of " + owner.name()) + ": " + names + "."), !own);
+		if (!own) {
+			tellOwner(source, owner.id(), owner.name(), "Removed all your chunkloads: " + names + ".");
+		}
 		return chunkloads.size();
 	}
 
@@ -396,12 +408,42 @@ public final class ChunkloadCommand {
 		return done(c, chunkload, "\"" + chunkload.name() + "\" no longer needs a chest.");
 	}
 
-	/** Other admins and the server log are told when somebody changes a chunkload that isn't theirs. */
+	/** Other admins, the server log and the owner are told when somebody changes a chunkload that isn't theirs. */
 	private static int done(CommandContext<CommandSourceStack> c, Chunkload chunkload, String message) {
 		boolean own = chunkload.owner().equals(ownerId(c.getSource()));
 		String suffix = own ? "" : " (owner: " + chunkload.ownerName() + ")";
 		c.getSource().sendSuccess(() -> Component.literal(message + suffix), !own);
+		if (!own) {
+			tellOwner(c.getSource(), chunkload.owner(), chunkload.ownerName(), message);
+		}
 		return 1;
+	}
+
+	/** Writes the admin action to the admin log and, unless notify-owners is off, tells the owner now or at their next join. */
+	private static void tellOwner(CommandSourceStack source, UUID owner, String ownerName, String message) {
+		AdminLog.log(source, "chunkload of " + ownerName + ": " + message);
+		if (Config.NOTIFY_OWNERS.get() && !owner.equals(Util.NIL_UUID)) {
+			PlayerData.tell(source.getServer(), owner, ownerName, "[Chunkload] " + source.getTextName() + ": " + message);
+		}
+	}
+
+	/** Shows or changes the player's own limit, which replaces max-chunks-player for them. */
+	private static int limit(CommandSourceStack source, Owner owner, Optional<Integer> newLimit, boolean change) {
+		ChunkloadManager manager = ChunkloadManager.get();
+		if (change) {
+			PlayerData.get(source.getServer()).setChunkLimit(owner.id(), owner.name(), newLimit);
+		}
+		int limit = manager.playerLimit(owner.id());
+		int used = manager.chunkCount(owner.id());
+		boolean custom = PlayerData.get(source.getServer()).chunkLimit(owner.id()).isPresent();
+		String text = owner.name() + "'s chunk limit " + (change ? "is now " : "is ") + limit
+			+ (custom ? "" : " (the default, max-chunks-player)") + ". They use " + used + "."
+			+ (used > limit ? " Their chunkloads stay, but they can't add more." : "");
+		source.sendSuccess(() -> Component.literal(text), change);
+		if (change) {
+			tellOwner(source, owner.id(), owner.name(), "Your chunk limit is now " + limit + (custom ? "." : ", the server default."));
+		}
+		return limit;
 	}
 
 	// Showing chunkloads
@@ -424,6 +466,7 @@ public final class ChunkloadCommand {
 		helpLine(message, "chest <name> remove", "Remove the chest condition without breaking the chest");
 		if (isAdmin(c.getSource())) {
 			helpLine(message, "add <name> [from] [to] for <player>", "Add a chunkload that belongs to someone else");
+			helpLine(message, "limit <player> [chunks|reset]", "Show or set one player's chunk limit");
 			message.append("\n").append(Component.literal("Settings: /" + ConfigCommand.NAME + " " + Config.Section.CHUNKLOAD.key).withStyle(ChatFormatting.GRAY));
 		}
 		c.getSource().sendSuccess(() -> message, false);
@@ -438,7 +481,7 @@ public final class ChunkloadCommand {
 		ChunkloadManager manager = ChunkloadManager.get();
 		int used = manager.chunkCount(owner.id());
 		int count = manager.ownedBy(owner.id()).size();
-		source.sendSuccess(() -> Component.literal(owner.name() + " uses " + used + "/" + Config.MAX_CHUNKS_PLAYER.get()
+		source.sendSuccess(() -> Component.literal(owner.name() + " uses " + used + "/" + manager.playerLimit(owner.id())
 			+ " chunks across " + count + (count == 1 ? " chunkload." : " chunkloads.")), false);
 		return used;
 	}
@@ -457,14 +500,20 @@ public final class ChunkloadCommand {
 			.forEach(entry -> {
 				String name = entry.getValue().getFirst().ownerName();
 				int chunks = manager.chunkCount(entry.getKey());
+				int limit = manager.playerLimit(entry.getKey());
 				long paused = entry.getValue().stream().filter(load -> !load.isActive()).count();
+				FarmLoad load = FarmLoad.measure(source.getServer(), entry.getValue());
 				message.append("\n").append(Component.literal(name).withStyle(style -> style
 						.withColor(ChatFormatting.AQUA)
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal("Click for their chunkloads")))
 						.withClickEvent(new ClickEvent.RunCommand("chunkload list " + StringArgumentType.escapeIfRequired(name)))))
-					.append(Component.literal(": " + chunks + "/" + Config.MAX_CHUNKS_PLAYER.get() + " chunks, " + entry.getValue().size()
+					.append(Component.literal(": " + chunks + "/" + limit + " chunks, " + entry.getValue().size()
 						+ (entry.getValue().size() == 1 ? " chunkload" : " chunkloads") + (paused == 0 ? "" : ", " + paused + " not running"))
-						.withStyle(chunks > Config.MAX_CHUNKS_PLAYER.get() ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
+						.withStyle(chunks > limit ? ChatFormatting.YELLOW : ChatFormatting.GRAY))
+					.append(Component.literal(" | " + (load.loadedChunks() == 0 ? "not loaded" : load.mobs() + " mobs, " + load.items() + " items, "
+							+ load.blockEntities() + " block entities, " + load.redstoneTotal() + " redstone"))
+						.withStyle(style -> style.withColor(ChatFormatting.DARK_GRAY)
+							.withHoverEvent(new HoverEvent.ShowText(Component.literal("Redstone: " + load.redstoneByType())))));
 			});
 		source.sendSuccess(() -> message, false);
 		return used;
@@ -472,13 +521,13 @@ public final class ChunkloadCommand {
 
 	private static int listPlayer(CommandSourceStack source, Owner owner) {
 		ChunkloadManager manager = ChunkloadManager.get();
-		return list(source, owner.name() + "'s chunkloads", manager.ownedBy(owner.id()), manager.chunkCount(owner.id()), Config.MAX_CHUNKS_PLAYER.get());
+		return list(source, owner.name() + "'s chunkloads", manager.ownedBy(owner.id()), manager.chunkCount(owner.id()), manager.playerLimit(owner.id()));
 	}
 
 	private static int listOwn(CommandContext<CommandSourceStack> c) {
 		UUID owner = ownerId(c.getSource());
 		ChunkloadManager manager = ChunkloadManager.get();
-		return list(c.getSource(), "Your chunkloads", manager.ownedBy(owner), manager.chunkCount(owner), Config.MAX_CHUNKS_PLAYER.get());
+		return list(c.getSource(), "Your chunkloads", manager.ownedBy(owner), manager.chunkCount(owner), manager.playerLimit(owner));
 	}
 
 	private static int listServer(CommandContext<CommandSourceStack> c) {
@@ -523,6 +572,11 @@ public final class ChunkloadCommand {
 					.append(" (" + overlap.getValue() + ")");
 			}
 			infoLine(message, "Overlaps", shared);
+		}
+		FarmLoad load = FarmLoad.measure(source.getServer(), List.of(chunkload));
+		infoLine(message, "Load", Component.literal(load.describe()));
+		if (load.loadedChunks() > 0) {
+			infoLine(message, "Redstone", Component.literal(load.redstoneByType()));
 		}
 		infoLine(message, "Fake player", Component.literal(chunkload.fakePlayer()
 			.map(position -> format(position) + (Config.FAKE_PLAYERS.get() ? "" : " (turned off on this server)")).orElse("none")));

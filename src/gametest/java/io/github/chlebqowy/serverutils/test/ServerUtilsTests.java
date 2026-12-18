@@ -62,6 +62,11 @@ public class ServerUtilsTests {
 		h.assertTrue(admin.lastReply().contains("perm-effect = admin") && admin.lastReply().contains("chunkload = all"), admin.lastReply());
 		admin.run("server-utils string-dupe enabled");
 		h.assertTrue(admin.lastReply().contains("enabled = true"), admin.lastReply());
+
+		admin.run("server-utils log 5");
+		h.assertTrue(admin.lastReply().contains("accessAdmin: set name-colors.max-length to 32"), admin.lastReply());
+		admin.run("server-utils log");
+		h.assertTrue(admin.lastReply().startsWith("Admin log, last"), admin.lastReply());
 		h.succeed();
 	}
 
@@ -163,6 +168,18 @@ public class ServerUtilsTests {
 				h.assertTrue(admin.lastReply().contains(name + ": Speed II [x], Night Vision [x]"), admin.lastReply());
 				admin.run("perm-effect remove " + name + " minecraft:speed");
 				h.assertTrue(!player[0].hasEffect(MobEffects.SPEED) && player[0].hasEffect(MobEffects.NIGHT_VISION), "removed only speed");
+
+				admin.run("perm-effect give @everyone minecraft:haste");
+				h.assertTrue(player[0].hasEffect(MobEffects.HASTE), "everyone gets it");
+				admin.run("perm-effect remove " + name + " minecraft:haste");
+				h.assertTrue(!player[0].hasEffect(MobEffects.HASTE) && admin.lastReply().contains("left them out of everyone's Haste"), admin.lastReply());
+				admin.run("perm-effect list");
+				h.assertTrue(admin.lastReply().contains("@everyone: Haste [x]") && admin.lastReply().contains("left out of: Haste"), admin.lastReply());
+				admin.run("perm-effect give " + name + " minecraft:haste");
+				h.assertTrue(player[0].hasEffect(MobEffects.HASTE), "given back");
+				admin.run("perm-effect remove " + name + " minecraft:haste");
+				admin.run("perm-effect remove @everyone minecraft:haste");
+				h.assertTrue(!player[0].hasEffect(MobEffects.HASTE), "gone for everyone");
 
 				admin.run("server-utils perm-effect active false");
 				h.assertTrue(!player[0].hasEffect(MobEffects.NIGHT_VISION), "turned off");

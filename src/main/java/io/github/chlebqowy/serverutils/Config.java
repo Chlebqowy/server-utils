@@ -46,6 +46,8 @@ public final class Config {
 
 	public static final Option<Integer> ADMIN_LEVEL = integer(Section.GENERAL, "admin-permission-level", 3, 1, 4,
 		"Operator level that counts as admin. Admins can use /server-utils and manage everyone's chunkloads.");
+	public static final Option<Boolean> ADMIN_LOG = bool(Section.GENERAL, "admin-log", true,
+		"Write admin actions to logs/server-utils-admin.log: config, permanent effects, other players' chunkloads and name colors.");
 
 	public static final Option<Access> CHUNKLOAD_COMMAND = access("chunkload", Access.ALL);
 	public static final Option<Access> NAMECOLOR_COMMAND = access("namecolor", Access.ALL);
@@ -58,11 +60,13 @@ public final class Config {
 	public static final Option<Integer> MAX_CHUNKS_SERVER = integer(Section.CHUNKLOAD, "max-chunks-server", 16, 0, 1_000_000,
 		"Most chunks all chunkloads together may cover.");
 	public static final Option<Integer> MAX_CHUNKS_PLAYER = integer(Section.CHUNKLOAD, "max-chunks-player", 8, 0, 1_000_000,
-		"Most chunks one player's chunkloads may cover. A chunk in two of them counts once.");
+		"Most chunks one player's chunkloads may cover. A chunk in two of them counts once. /chunkload limit sets it per player.");
 	public static final Option<Boolean> ADMINS_BYPASS_LIMITS = bool(Section.CHUNKLOAD, "admins-bypass-limits", true,
 		"Admins can go over both chunk limits.");
 	public static final Option<Boolean> ALLOW_OVERLAP = bool(Section.CHUNKLOAD, "allow-overlap", true,
 		"A player's chunkloads may share chunks. A shared chunk stays loaded while any of them is active.");
+	public static final Option<Boolean> NOTIFY_OWNERS = bool(Section.CHUNKLOAD, "notify-owners", true,
+		"Tell players when an admin adds, changes or removes their chunkloads or limit. Offline players are told when they join.");
 	public static final Option<Boolean> FAKE_PLAYERS = bool(Section.CHUNKLOAD, "fake-players", true,
 		"Fake player positions work. When false, they are kept but ignored.");
 	public static final Option<Boolean> KEEP_SERVER_AWAKE = bool(Section.CHUNKLOAD, "keep-server-awake", true,

@@ -131,6 +131,11 @@ public final class ChunkloadManager {
 		return chunkCountWith(owner, null, List.of());
 	}
 
+	/** The player's own limit from /chunkload limit, else max-chunks-player. */
+	public int playerLimit(UUID owner) {
+		return PlayerData.get(server).chunkLimit(owner).orElse(Config.MAX_CHUNKS_PLAYER.get());
+	}
+
 	public int chunkCountWith(UUID owner, @Nullable ResourceKey<Level> dimension, List<ChunkPos> extra) {
 		Set<DimensionChunk> chunks = new HashSet<>();
 		for (Chunkload chunkload : ownedBy(owner)) {

@@ -16,6 +16,9 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 - `Access` + `ModCommands.allows`: `disabled | admin | all` per command, in section `commands`, with
   permission nodes `serverutils:command.<name>` and `serverutils:admin`. `ModCommands` also holds the shared
   chat style (gold titles, aqua commands, gray details) and `error`.
+- `AdminLog`: `logs/server-utils-admin.log`, appended on every admin action, rotated at 5 MB, read by
+  `/server-utils log [lines]` (`ConfigCommand.showLog`).
+- `PlayerData`: SavedData `data/serverutils/players.dat` with per-player chunk limit and notices, delivered on join.
 - `MixinPlugin`: leaves out `SkinsRestorerLoginMixin` unless the `skinsrestorer` mod is loaded or
   `-Dserverutils.skinsrestorer-patch=true` (set for `runGameTest`).
 
@@ -28,16 +31,18 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   active chunkloads, so overlapping ones need only one active. `overlapping` and `chunksKeptByOthers` feed the
   warning on add and the info/status text. Player chunk counts are distinct chunks. `Owner` + `resolveOwner`
   (online, saved owner, name cache) back the admin commands `add ... for <player>`, `list <player>`,
-  `usage <player>|server` and `removeall [player] [confirm]`.
+  `usage <player>|server`, `removeall [player] [confirm]` and `limit <player> [n|reset]`; `tellOwner` logs and notifies.
+  `FarmLoad` counts mobs, items, block entities and redstone blocks per `Block` (section palettes, loaded chunks only).
 - String dupe: `mixin/TripWireHookBlockMixin` wraps the 4th `BlockState.is` in
   `TripWireHookBlock.calculateState`; `StringDupeLog` is the rate-limited console log. Recheck `ordinal`
   after Minecraft updates.
 - Name colors: `NameColors`. Personal team `nc_<UUID>` on the vanilla scoreboard. `<command> for <players>`
   (admins, `GameProfileArgument`) uses `ADMIN_RULES` and may always leave teams after confirming. `Rules` carries the
   name-colors section; `parseText`, `check` and `apply` are pure and tested directly.
-- Permanent effects: `PermEffects` (SavedData `data/serverutils/perm_effects.dat`, by UUID with last name;
-  `apply` gives missing, weaker or differently styled infinite effects on join, respawn and every
-  `check-ticks`; `takeAway` only removes an infinite effect of the stored strength), `PermEffectCommand`.
+- Permanent effects: `PermEffects` (SavedData `data/serverutils/perm_effects.dat`: `everyone` list, and per UUID own
+  effects, `excluded` effects of everyone's, and `given`, what was last applied). `apply` (join, respawn, every
+  `check-ticks`, after commands) takes away `given` effects no longer wanted, then gives missing, weaker or differently
+  styled infinite ones; `takeAway` only removes an infinite effect of the given strength. `PermEffectCommand`.
 - SkinsRestorer: `mixin/SkinsRestorerLoginMixin` sets `authenticatedProfile` at the head of
   `finishLoginAndWaitForClient`, inside SkinsRestorer's `@WrapMethod`.
 
