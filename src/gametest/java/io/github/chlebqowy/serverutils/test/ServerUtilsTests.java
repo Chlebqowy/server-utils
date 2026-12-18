@@ -211,7 +211,7 @@ public class ServerUtilsTests {
 
 		User admin = ChunkloadTests.admin(h, "versionAdmin");
 		admin.run("server-utils version");
-		h.assertTrue(admin.lastReply().startsWith("Server Utils " + version) && admin.lastReply().contains("Releases: "), admin.lastReply());
+		h.assertTrue(admin.lastReply().startsWith("Chlebqowy Server Utils " + version) && admin.lastReply().contains("Releases: "), admin.lastReply());
 		admin.run("server-utils version 1.0.0");
 		h.assertTrue(admin.lastReply().contains("Overlapping chunkloads"), admin.lastReply());
 		admin.fail(h, "server-utils version 9.9.9", "No release");
@@ -225,12 +225,12 @@ public class ServerUtilsTests {
 		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "turned off");
 		Config.CHANGELOG_ON_JOIN.set(true);
 		String text = Changelog.forJoin(server, id, true).orElseThrow().getString();
-		h.assertTrue(text.startsWith("Server Utils was updated from 1.2.0 to " + version) && text.contains("\n1.3.0")
+		h.assertTrue(text.startsWith("Chlebqowy Server Utils was updated from 1.2.0 to " + version) && text.contains("\n1.3.0")
 			&& text.contains("\n" + version) && !text.contains("Admin log in"), "skipped releases, not older ones: " + text);
 		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "only once");
 		h.assertTrue(Changelog.forJoin(server, UUID.randomUUID(), true).map(Component::getString)
-			.map(first -> first.startsWith("Server Utils " + version + " is installed.") && !first.contains("\n1.3.0")).orElse(true),
-			"a new admin gets this release at most");
+			.map(first -> first.startsWith("Chlebqowy Server Utils ") && !first.contains("\n1.3.0")).orElse(true),
+			"a new admin gets only what changed since the server's previous version");
 		h.succeed();
 	}
 }

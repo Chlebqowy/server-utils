@@ -23,7 +23,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   and the last one each admin saw; on join admins get every release after that (or after the server's previous
   version). Each release needs a `## x.y.z - date` entry: a test checks the current version has one.
 - `PlayerData`: SavedData `data/serverutils/players.dat` with per-player chunk limit and notices, delivered on join.
-- `MixinPlugin`: leaves out `SkinsRestorerLoginMixin` unless the `skinsrestorer` mod is loaded or
+- `MixinPlugin`: leaves out every `SkinsRestorer*` mixin unless the `skinsrestorer` mod is loaded or
   `-Dserverutils.skinsrestorer-patch=true` (set for `runGameTest`).
 
 ## Features
@@ -54,7 +54,11 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
 - SkinsRestorer: `mixin/SkinsRestorerLoginMixin` sets `authenticatedProfile` at the head of
-  `finishLoginAndWaitForClient`, inside SkinsRestorer's `@WrapMethod`.
+  `finishLoginAndWaitForClient`, inside SkinsRestorer's `@WrapMethod`. Warning switches (section `skinsrestorer`),
+  `@Pseudo` string-target mixins with `require = 0`, checked against the 15.12.6 jar:
+  `SkinsRestorerLauncherWarningMixin` (cancels `OfflineModeWarningService.handleConnect`),
+  `SkinsRestorerOutdatedWarningMixin` (`isOutdated()` false in `AdminInfoListenerAdapter.lambda$handleConnect$0`),
+  `SkinsRestorerUpdateBannerMixin` (cancels `UpdateCheckerGitHub.printUpdateAvailable`).
 
 ## Tests
 
@@ -62,7 +66,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag and kicks by backdating `lastActionTime`; online and offline
 inventory edits), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
-before the packet). The test world persists between runs, so tests clear their own blocks and mobs first.
+before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
+and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.
 The game's mock players are all named test-mock-player: use `AfkInvSeeTests.mockPlayer(h, name)`. Ops on the
 test server get level 0 unless the level is given.

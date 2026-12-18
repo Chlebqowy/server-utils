@@ -3,6 +3,14 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.4.1 - 2026-12-18
+
+- Renamed to Chlebqowy Server Utils. The mod id, `/server-utils` and the config file stay the same
+- With SkinsRestorer: `skinsrestorer hide-launcher-warning` hides its third-party launcher warning
+  for offline-mode players
+- With SkinsRestorer: `skinsrestorer hide-update-warning` hides its "outdated" message to admins and
+  the update banner in the console. Both are on by default
+
 ## 1.4.0 - 2026-12-18
 
 - `/server-utils version` shows the installed version and the changelog of any release

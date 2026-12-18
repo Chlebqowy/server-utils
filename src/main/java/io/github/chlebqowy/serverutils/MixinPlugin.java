@@ -12,11 +12,11 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  * {@code serverutils.skinsrestorer-patch=true} forces it on, which the game tests use.
  */
 public final class MixinPlugin implements IMixinConfigPlugin {
-	static final String SKINSRESTORER_MIXIN = "SkinsRestorerLoginMixin";
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		if (mixinClassName.endsWith("." + SKINSRESTORER_MIXIN)) {
+		// The login fix and the warning switches: only with SkinsRestorer, or its stand-ins in the game tests.
+		if (mixinClassName.substring(mixinClassName.lastIndexOf('.') + 1).startsWith("SkinsRestorer")) {
 			return FabricLoader.getInstance().isModLoaded("skinsrestorer") || Boolean.getBoolean("serverutils.skinsrestorer-patch");
 		}
 		return true;

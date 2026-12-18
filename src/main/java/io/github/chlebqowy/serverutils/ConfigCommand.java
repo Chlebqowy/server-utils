@@ -64,7 +64,7 @@ public final class ConfigCommand {
 	}
 
 	private static int overview(CommandSourceStack source) {
-		MutableComponent message = ModCommands.title("Server Utils config");
+		MutableComponent message = ModCommands.title(ServerUtils.NAME + " config");
 		for (Config.Section section : Config.Section.values()) {
 			message.append("\n").append(Component.literal(section.key).withStyle(style -> style
 					.withColor(ChatFormatting.AQUA)
@@ -79,7 +79,7 @@ public final class ConfigCommand {
 	}
 
 	private static int showSection(CommandSourceStack source, Config.Section section) {
-		MutableComponent message = ModCommands.title("Server Utils config: " + section.key)
+		MutableComponent message = ModCommands.title(ServerUtils.NAME + " config: " + section.key)
 			.append(Component.literal("\n" + section.description).withStyle(ChatFormatting.GRAY));
 		section.options().forEach(option -> message.append("\n").append(optionLine(option)));
 		source.sendSuccess(() -> message, false);
@@ -106,7 +106,7 @@ public final class ConfigCommand {
 		String installed = Changelog.version();
 		Changelog.Release release = Changelog.release(version)
 			.orElseThrow(() -> ModCommands.error(version.equals(installed) ? "The changelog has no entry for " + version + "." : "No release " + version + "."));
-		MutableComponent message = ModCommands.title("Server Utils " + installed)
+		MutableComponent message = ModCommands.title(ServerUtils.NAME + " " + installed)
 			.append(Component.literal(" for Minecraft " + SharedConstants.getCurrentVersion().name()).withStyle(ChatFormatting.GRAY))
 			.append("\n").append(Changelog.describe(release));
 		MutableComponent others = Component.literal("\nReleases: ").withStyle(ChatFormatting.GRAY);
@@ -164,7 +164,7 @@ public final class ConfigCommand {
 			throw ModCommands.error(option.id() + " is now " + value + ", but only until the next restart: the config file could not be saved (see the log).");
 		}
 		AdminLog.log(source, "set " + option.id() + " to " + value);
-		source.sendSuccess(() -> Component.literal("Server Utils: " + option.id() + " is now " + value + "."), true);
+		source.sendSuccess(() -> Component.literal(ServerUtils.NAME + ": " + option.id() + " is now " + value + "."), true);
 		return 1;
 	}
 }

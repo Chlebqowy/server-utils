@@ -191,8 +191,8 @@ public final class Changelog {
 		}
 		String from = last.or(() -> previousServerVersion).orElse(null);
 		MutableComponent message = ModCommands.title(from == null || compare(from, current) >= 0
-			? "Server Utils " + current + " is installed."
-			: "Server Utils was updated from " + from + " to " + current + ".");
+			? ServerUtils.NAME + " " + current + " is installed."
+			: ServerUtils.NAME + " was updated from " + from + " to " + current + ".");
 		if (unseen.size() > 1) {
 			message.append(Component.literal(" " + unseen.size() + " releases:").withStyle(ChatFormatting.GRAY));
 		}

@@ -1,9 +1,9 @@
-# Server Utils
+# Chlebqowy Server Utils
 
 Fabric mod for **dedicated servers**, Minecraft 26.3. Players need nothing installed.
 
 One mod with one config command. It combines Chunkload, Classic String Dupe and NameColors,
-adds permanent effects, and includes the SkinsRestorer login fix. Remove those mods and
+adds permanent effects, and includes SkinsRestorer fixes. Remove those mods and
 `sr-login-fix` when you install it: the game refuses to start with both.
 
 Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
@@ -18,7 +18,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 | `/server-utils version [release]` | admin | The installed version and a release's changelog |
 
-The string dupe and the SkinsRestorer fix have no command.
+The string dupe and the SkinsRestorer fixes have no command of their own.
 
 ## Config
 
@@ -287,6 +287,16 @@ B T S*     . L .    C  block    L  lever on the side of C, directly above the T 
 With SkinsRestorer 15.12.6 on 26.3, players lost their chosen skin at login
 ([issue 2162](https://github.com/SkinsRestorer/SkinsRestorer/issues/2162)). The fix is applied only
 when SkinsRestorer is installed. Install SkinsRestorer itself as usual.
+
+Two of its messages can be hidden, and are by default:
+
+| Option | Default | |
+| --- | --- | --- |
+| `hide-launcher-warning` | `true` | The warning to every offline-mode player that third-party launchers (TLauncher, SKLauncher) override skins. SkinsRestorer can't tell which launcher a player uses, so everyone gets it |
+| `hide-update-warning` | `true` | "Your server uses an outdated version of SkinsRestorer" to admins on join, and the update banner in the console. Newer releases are often for a newer Minecraft version |
+
+`/server-utils skinsrestorer hide-update-warning false` shows them again, at once. If a later
+SkinsRestorer changes its internals, its messages simply show again; nothing breaks.
 
 ## Build
 

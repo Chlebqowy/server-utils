@@ -30,7 +30,8 @@ public final class Config {
 		STRING_DUPE("string-dupe", "The tripwire string dupe from before 1.21.2"),
 		NAME_COLORS("name-colors", "What players may put in /namecolor, /prefix and /suffix"),
 		PERM_EFFECT("perm-effect", "Effects that admins give with /perm-effect and that last through death"),
-		AFK("afk", "Players who don't move or do anything for a while");
+		AFK("afk", "Players who don't move or do anything for a while"),
+		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
 		public final String key;
 		public final String description;
@@ -119,6 +120,11 @@ public final class Config {
 		"Admins are kicked for being AFK too.");
 	public static final Option<Boolean> AFK_ANNOUNCE = bool(Section.AFK, "announce", false,
 		"Tell everyone in chat when someone goes AFK or comes back. When false, only the player is told.");
+
+	public static final Option<Boolean> SR_HIDE_LAUNCHER_WARNING = bool(Section.SKINSRESTORER, "hide-launcher-warning", true,
+		"Don't show offline-mode players SkinsRestorer's warning about third-party launchers (TLauncher, SKLauncher).");
+	public static final Option<Boolean> SR_HIDE_UPDATE_WARNING = bool(Section.SKINSRESTORER, "hide-update-warning", true,
+		"Don't tell admins on join, or the console, that a newer SkinsRestorer exists. Newer releases are often for newer Minecraft versions.");
 
 	private Config() {
 	}

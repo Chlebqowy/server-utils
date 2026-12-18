@@ -12,7 +12,8 @@ import org.slf4j.LoggerFactory;
 
 public final class ServerUtils implements DedicatedServerModInitializer {
 	public static final String ID = "serverutils";
-	public static final Logger LOGGER = LoggerFactory.getLogger("Server Utils");
+	public static final String NAME = "Chlebqowy Server Utils";
+	public static final Logger LOGGER = LoggerFactory.getLogger(NAME);
 
 	@Override
 	public void onInitializeServer() {

@@ -12,7 +12,10 @@
 		"MobMixin",
 		"NaturalSpawnerMixin",
 		"ServerPlayerMixin",
+		"SkinsRestorerLauncherWarningMixin",
 		"SkinsRestorerLoginMixin",
+		"SkinsRestorerOutdatedWarningMixin",
+		"SkinsRestorerUpdateBannerMixin",
 		"TripWireHookBlockMixin"
 	],
 	"injectors": {
