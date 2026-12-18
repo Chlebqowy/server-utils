@@ -20,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.ResolutionContext;
 import net.minecraft.network.chat.Style;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -118,6 +119,10 @@ public final class NameColors {
 			String command = forOthers ? key + " for " + player.name() + " " + raw : key + " " + raw;
 			changed += apply(source.getServer().getScoreboard(), player.name(), "nc_" + player.id(), command, confirmed,
 				forOthers || Config.NAME_LEAVE_TEAMS.get(), edit, source::sendSystemMessage);
+			ServerPlayer online = source.getServer().getPlayerList().getPlayer(player.id());
+			if (online != null && Afk.isAfk(online)) {
+				Afk.refreshTabName(online);
+			}
 		}
 		return changed;
 	}

@@ -24,13 +24,20 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			ChunkloadCommand.register(dispatcher);
 			NameColors.register(dispatcher, context);
 			PermEffectCommand.register(dispatcher, context);
+			Afk.register(dispatcher);
+			InvSee.register(dispatcher);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(ChunkloadManager::start);
-		ServerLifecycleEvents.SERVER_STOPPED.register(server -> ChunkloadManager.stop());
+		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+			ChunkloadManager.stop();
+			Afk.clear();
+		});
+		ServerPlayerEvents.LEAVE.register(Afk::leave);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			ChunkloadManager.ifRunning(ChunkloadManager::tick);
 			StringDupeLog.tick();
 			PermEffects.tick(server);
+			Afk.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {

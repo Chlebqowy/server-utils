@@ -43,6 +43,12 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   effects, `excluded` effects of everyone's, and `given`, what was last applied). `apply` (join, respawn, every
   `check-ticks`, after commands) takes away `given` effects no longer wanted, then gives missing, weaker or differently
   styled infinite ones; `takeAway` only removes an infinite effect of the given strength. `PermEffectCommand`.
+- AFK: `Afk` checks `ServerPlayer.getLastActionTime` (vanilla's idle timer) every second; `/afk` remembers when,
+  and any later action clears it. `mixin/ServerPlayerMixin` returns the team-formatted name plus dark gray `[AFK]`
+  from `getTabListDisplayName`; `Afk.refreshTabName` sends `UPDATE_DISPLAY_NAME` (also after name color changes).
+- Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
+  players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
+  `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
 - SkinsRestorer: `mixin/SkinsRestorerLoginMixin` sets `authenticatedProfile` at the head of
   `finishLoginAndWaitForClient`, inside SkinsRestorer's `@WrapMethod`.
 
@@ -50,9 +56,12 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 
 `./gradlew build` runs `runGameTest` (`src/gametest`): `ChunkloadTests`, `StringDupeTests` (the README farm
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
-milk and respawn), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+milk and respawn), `AfkInvSeeTests` (AFK tag and kicks by backdating `lastActionTime`; online and offline
+inventory edits), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.
+The game's mock players are all named test-mock-player: use `AfkInvSeeTests.mockPlayer(h, name)`. Ops on the
+test server get level 0 unless the level is given.
 
 ## Decisions
 

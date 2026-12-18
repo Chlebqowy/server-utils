@@ -13,6 +13,8 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/chunkload ...` | all | Named chunkloads with limits, fake players and chests |
 | `/namecolor`, `/prefix`, `/suffix` | all | Your name color and the text before and after your name |
 | `/perm-effect ...` | admin | Effects that last forever, even through death |
+| `/afk` | all | Mark yourself AFK until you do something |
+| `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 
 The string dupe and the SkinsRestorer fix have no command.
@@ -61,6 +63,9 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `prefix` | `all` |
 | `suffix` | `all` |
 | `perm-effect` | `admin` |
+| `afk` | `all` |
+| `invsee` | `admin` |
+| `endersee` | `admin` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
 `serverutils:command.<name>` to give a command to more players or take it from some.
@@ -107,6 +112,16 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `max-strength` | `256` | Highest strength `/perm-effect give` accepts |
 | `check-ticks` | `20` | How soon an effect removed by milk, a totem or `/effect clear` comes back |
 
+### `afk`
+
+| Option | Default | |
+| --- | --- | --- |
+| `enabled` | `true` | Mark idle players AFK |
+| `minutes` | `5` | Minutes without activity before a player is AFK |
+| `kick-minutes` | `0` | Kick players idle this long. `0` never kicks |
+| `kick-admins` | `false` | Admins are kicked too |
+| `announce` | `false` | Tell everyone in chat when someone goes AFK or comes back; otherwise only the player is told |
+
 ## Permanent effects
 
 ```
@@ -124,6 +139,23 @@ are taken off then. After death they are back at
 once, and after milk or a totem within `check-ticks`. Giving an effect again changes its
 strength. A stronger potion or beacon effect is left alone and the permanent one comes back
 when it runs out. Instant effects like Instant Health can't be permanent.
+
+## AFK
+
+Players who don't move (any key), chat, use commands, use or hit things or click in their inventory for
+`minutes` are AFK: their tab list name gets a dark gray `[AFK]` after it, keeping their name color,
+prefix and suffix. Only turning the camera doesn't count, the same as the game's own idle kick. `/afk`
+marks you at once. Anything you do brings you back.
+
+## Inventory and ender chest
+
+`/invsee <player>` opens their inventory as a chest: the main inventory on top, the hotbar in the
+4th row, then helmet, chestplate, leggings, boots and offhand. `/endersee <player>` opens their ender
+chest. Both are live and editable, and need nothing on the client.
+
+Offline players work too: their items are read from their player file and every change is written back
+at once. Nothing else in the file changes. If they join while it is open, the view closes. Opening and
+using a view goes into the admin log.
 
 ## Chunkload
 

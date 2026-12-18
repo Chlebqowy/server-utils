@@ -8,6 +8,7 @@
 			"io.github.chlebqowy.serverutils.test.ChunkloadTests",
 			"io.github.chlebqowy.serverutils.test.StringDupeTests",
 			"io.github.chlebqowy.serverutils.test.ServerUtilsTests",
+			"io.github.chlebqowy.serverutils.test.AfkInvSeeTests",
 			"io.github.chlebqowy.serverutils.test.SkinsRestorerTests"
 		]
 	},

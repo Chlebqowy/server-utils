@@ -29,7 +29,8 @@ public final class Config {
 		CHUNKLOAD("chunkload", "Named chunkloads with limits, fake players and chests"),
 		STRING_DUPE("string-dupe", "The tripwire string dupe from before 1.21.2"),
 		NAME_COLORS("name-colors", "What players may put in /namecolor, /prefix and /suffix"),
-		PERM_EFFECT("perm-effect", "Effects that admins give with /perm-effect and that last through death");
+		PERM_EFFECT("perm-effect", "Effects that admins give with /perm-effect and that last through death"),
+		AFK("afk", "Players who don't move or do anything for a while");
 
 		public final String key;
 		public final String description;
@@ -54,6 +55,9 @@ public final class Config {
 	public static final Option<Access> PREFIX_COMMAND = access("prefix", Access.ALL);
 	public static final Option<Access> SUFFIX_COMMAND = access("suffix", Access.ALL);
 	public static final Option<Access> PERM_EFFECT_COMMAND = access("perm-effect", Access.ADMIN);
+	public static final Option<Access> AFK_COMMAND = access("afk", Access.ALL);
+	public static final Option<Access> INVSEE_COMMAND = access("invsee", Access.ADMIN);
+	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");
@@ -102,6 +106,17 @@ public final class Config {
 		"Highest strength /perm-effect give accepts. Strength 1 is the normal effect, 2 is level II.");
 	public static final Option<Integer> PERM_CHECK_TICKS = integer(Section.PERM_EFFECT, "check-ticks", 20, 1, 1200,
 		"How soon an effect taken away by milk, a totem or another command comes back, in ticks.");
+
+	public static final Option<Boolean> AFK = bool(Section.AFK, "enabled", true,
+		"Mark players AFK after the set minutes without moving, chatting, commands or using things. They get [AFK] in the tab list.");
+	public static final Option<Integer> AFK_MINUTES = integer(Section.AFK, "minutes", 5, 1, 1440,
+		"Minutes without activity before a player is AFK.");
+	public static final Option<Integer> AFK_KICK_MINUTES = integer(Section.AFK, "kick-minutes", 0, 0, 1440,
+		"Kick players after this many minutes without activity. 0 never kicks.");
+	public static final Option<Boolean> AFK_KICK_ADMINS = bool(Section.AFK, "kick-admins", false,
+		"Admins are kicked for being AFK too.");
+	public static final Option<Boolean> AFK_ANNOUNCE = bool(Section.AFK, "announce", false,
+		"Tell everyone in chat when someone goes AFK or comes back. When false, only the player is told.");
 
 	private Config() {
 	}

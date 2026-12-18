@@ -1,0 +1,218 @@
+package io.github.chlebqowy.serverutils.test;
+
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.chlebqowy.serverutils.Afk;
+import io.github.chlebqowy.serverutils.Config;
+import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Field;
+import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.util.Util;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/** AFK detection and the inventory and ender chest views. */
+public class AfkInvSeeTests {
+	private static CommandSourceStack as(ServerPlayer player, PermissionLevel permission) {
+		return player.createCommandSourceStack().withPermission(LevelBasedPermissionSet.forLevel(permission));
+	}
+
+	private static void run(ServerPlayer player, PermissionLevel permission, String command) {
+		try {
+			player.level().getServer().getCommands().getDispatcher().execute(command, as(player, permission));
+		} catch (CommandSyntaxException e) {
+			throw new AssertionError("/" + command + " failed: " + e.getMessage(), e);
+		}
+	}
+
+	private static boolean fails(ServerPlayer player, PermissionLevel permission, String command) {
+		try {
+			player.level().getServer().getCommands().getDispatcher().execute(command, as(player, permission));
+			return false;
+		} catch (CommandSyntaxException e) {
+			return true;
+		}
+	}
+
+	/**
+	 * A mock player with its own name: the game's mock players are all called test-mock-player, so names would mix up
+	 * between tests. Their items from earlier runs are cleared.
+	 */
+	static ServerPlayer mockPlayer(GameTestHelper h, String name) {
+		var cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name), false);
+		ServerPlayer player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+		Connection connection = new Connection(PacketFlow.SERVERBOUND);
+		new EmbeddedChannel(connection);
+		h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+		player.getInventory().clearContent();
+		player.getEnderChestInventory().clearContent();
+		for (EquipmentSlot slot : EquipmentSlot.values()) {
+			player.setItemSlot(slot, ItemStack.EMPTY);
+		}
+		return player;
+	}
+
+	/** Ops on the test server get level 0, so the level is given. */
+	private static void op(MinecraftServer server, NameAndId player) {
+		server.getPlayerList().op(player, Optional.of(LevelBasedPermissionSet.forLevel(PermissionLevel.ADMINS)), Optional.empty());
+	}
+
+	/** Moves the player's last activity into the past, as if they had been idle that long. */
+	private static void idleFor(ServerPlayer player, long millis) {
+		try {
+			Field field = ServerPlayer.class.getDeclaredField("lastActionTime");
+			field.setAccessible(true);
+			field.setLong(player, Util.getMillis() - millis);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	@GameTest(maxTicks = 200)
+	public void afkTagAndKick(GameTestHelper h) {
+		ServerPlayer player = mockPlayer(h, "afkPlayer");
+		ServerPlayer admin = mockPlayer(h, "afkAdmin");
+		MinecraftServer server = h.getLevel().getServer();
+		NameAndId adminId = admin.nameAndId();
+		h.startSequence()
+			.thenExecute(() -> {
+				h.assertTrue(player.getTabListDisplayName() == null, "no tag while active");
+				run(player, PermissionLevel.ALL, "afk");
+				h.assertTrue(Afk.isAfk(player), "/afk marks you");
+				Component tab = player.getTabListDisplayName();
+				h.assertTrue(tab != null && tab.getString().equals(player.getGameProfile().name() + " [AFK]"), "tab name: " + tab);
+				Component tag = tab.getSiblings().getLast();
+				h.assertTrue(tag.getStyle().getColor() != null
+					&& tag.getStyle().getColor().equals(net.minecraft.network.chat.TextColor.fromLegacyFormat(ChatFormatting.DARK_GRAY)),
+					"the tag is dark gray: " + tag.getStyle());
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(Afk.isAfk(player), "still AFK without activity");
+				player.resetLastActionTime();
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(!Afk.isAfk(player) && player.getTabListDisplayName() == null, "any action brings you back");
+				idleFor(player, (Config.AFK_MINUTES.get() - 1) * 60_000L);
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(!Afk.isAfk(player), "not AFK before the set minutes");
+				idleFor(player, Config.AFK_MINUTES.get() * 60_000L + 1000);
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(Afk.isAfk(player), "AFK after the set minutes");
+				Config.AFK.set(false);
+				h.assertTrue(fails(player, PermissionLevel.ALL, "afk"), "/afk fails when turned off");
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(!Afk.isAfk(player), "turning AFK off clears the tag");
+				Config.AFK.set(true);
+				// Kicks, but not admins unless kick-admins is on.
+				op(server, adminId);
+				Config.AFK_KICK_MINUTES.set(10);
+				idleFor(player, 11 * 60_000L);
+				idleFor(admin, 11 * 60_000L);
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(server.getPlayerList().getPlayer(player.getUUID()) == null, "idle player kicked");
+				h.assertTrue(server.getPlayerList().getPlayer(admin.getUUID()) != null, "admin stays");
+				Config.AFK_KICK_ADMINS.set(true);
+			})
+			.thenIdle(25)
+			.thenExecute(() -> {
+				h.assertTrue(server.getPlayerList().getPlayer(admin.getUUID()) == null, "admin kicked with kick-admins");
+				Config.AFK_KICK_ADMINS.set(Config.AFK_KICK_ADMINS.defaultValue);
+				Config.AFK_KICK_MINUTES.set(Config.AFK_KICK_MINUTES.defaultValue);
+				server.getPlayerList().deop(adminId);
+			})
+			.thenSucceed();
+	}
+
+	@GameTest(maxTicks = 200)
+	public void invseeOnlineAndOffline(GameTestHelper h) {
+		MinecraftServer server = h.getLevel().getServer();
+		ServerPlayer viewer = mockPlayer(h, "invViewer");
+		ServerPlayer target = mockPlayer(h, "invTarget");
+		NameAndId viewerId = viewer.nameAndId();
+		NameAndId targetId = target.nameAndId();
+		String name = targetId.name();
+		op(server, viewerId);
+		server.services().nameToIdCache().add(targetId);
+		h.startSequence()
+			.thenExecute(() -> {
+				target.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
+				target.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+				target.getEnderChestInventory().setItem(3, new ItemStack(Items.EMERALD, 2));
+
+				h.assertTrue(fails(target, PermissionLevel.ALL, "invsee " + viewerId.name()), "admin only by default");
+				h.assertTrue(fails(viewer, PermissionLevel.ADMINS, "invsee " + viewerId.name()), "not yourself");
+				run(viewer, PermissionLevel.ADMINS, "invsee " + name);
+				var menu = viewer.containerMenu;
+				h.assertTrue(menu.getSlot(27).getItem().is(Items.DIAMOND) && menu.getSlot(36).getItem().is(Items.IRON_HELMET),
+					"hotbar in the 4th row, armor in the 5th");
+				h.assertTrue(menu.getSlot(41).getItem().is(Items.STAINED_GLASS_PANE.gray()) && !menu.getSlot(41).mayPickup(viewer),
+					"filler is locked");
+
+				// Hotbar slot 0 to main slot 9, live.
+				menu.clicked(27, 0, ContainerInput.PICKUP, viewer);
+				menu.clicked(0, 0, ContainerInput.PICKUP, viewer);
+				h.assertTrue(target.getInventory().getItem(0).isEmpty() && target.getInventory().getItem(9).getCount() == 5, "moved in their inventory");
+				// The helmet into the viewer's own inventory, and filler can't be taken.
+				menu.clicked(36, 0, ContainerInput.QUICK_MOVE, viewer);
+				menu.clicked(41, 0, ContainerInput.QUICK_MOVE, viewer);
+				h.assertTrue(target.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && viewer.getInventory().contains(new ItemStack(Items.IRON_HELMET))
+					&& !viewer.getInventory().contains(stack -> stack.is(Items.STAINED_GLASS_PANE.gray())), "helmet taken, filler not");
+				viewer.closeContainer();
+
+				run(viewer, PermissionLevel.ADMINS, "endersee " + name);
+				h.assertTrue(viewer.containerMenu.getSlot(3).getItem().is(Items.EMERALD), "ender chest");
+				viewer.closeContainer();
+				server.getPlayerList().remove(target);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				run(viewer, PermissionLevel.ADMINS, "invsee " + name);
+				var menu = viewer.containerMenu;
+				h.assertTrue(menu.getSlot(0).getItem().getCount() == 5, "offline inventory from their file: " + menu.getSlot(0).getItem());
+				// Main slot 9 into the offhand (view slot 40).
+				menu.clicked(0, 0, ContainerInput.PICKUP, viewer);
+				menu.clicked(40, 0, ContainerInput.PICKUP, viewer);
+				viewer.closeContainer();
+				run(viewer, PermissionLevel.ADMINS, "endersee " + name);
+				viewer.containerMenu.clicked(3, 0, ContainerInput.QUICK_MOVE, viewer);
+				viewer.closeContainer();
+
+				CompoundTag saved = server.playerDataStorage.load(targetId).orElseThrow();
+				String text = saved.toString();
+				h.assertTrue(saved.getListOrEmpty("EnderItems").isEmpty(), "emeralds taken from the file: " + saved.get("EnderItems"));
+				h.assertTrue(saved.getListOrEmpty("Inventory").isEmpty() && saved.get("equipment") != null
+					&& saved.get("equipment").toString().contains("diamond") && text.contains("offhand"), "diamonds in the offhand: " + saved.get("equipment"));
+				h.assertTrue(viewer.getInventory().contains(new ItemStack(Items.EMERALD)), "viewer got the emeralds");
+				server.getPlayerList().deop(viewerId);
+				server.getPlayerList().remove(viewer);
+			})
+			.thenSucceed();
+	}
+}

@@ -122,7 +122,7 @@ public class ServerUtilsTests {
 	@GameTest(maxTicks = 200)
 	public void permEffectsLastThroughDeath(GameTestHelper h) {
 		User admin = ChunkloadTests.admin(h, "effectAdmin");
-		ServerPlayer[] player = {h.makeMockServerPlayerInLevel()};
+		ServerPlayer[] player = {AfkInvSeeTests.mockPlayer(h, "effectPlayer")};
 		String name = player[0].getGameProfile().name();
 		Config.PERM_CHECK_TICKS.set(5);
 		h.startSequence()
