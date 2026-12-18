@@ -57,6 +57,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   killing hit), `mixin/DummyProjectileMixin` (`Projectile.canHitEntity` false; a copy of the projectile hits the
   dummy at the end of the tick, since `canHitEntity` runs inside the level's entity iteration). Fabric
   `ALLOW_DAMAGE` blocks other players' melee, `AFTER_DEATH` broadcasts the death message and times the kill.
+  Skin: the mannequin's `ResolvableProfile` (access widener on `setProfile`). The default is a signed MineSkin texture
+  from `serverutils/dummy-skin.json`; `tools/dummy-skin/make_skin.py` rebuilds the image from the Z-Image materials.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.

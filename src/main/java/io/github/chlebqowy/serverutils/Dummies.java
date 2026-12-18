@@ -3,7 +3,12 @@ package io.github.chlebqowy.serverutils;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
+import com.google.common.collect.ImmutableMultimap;
+import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
+import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
@@ -20,6 +25,7 @@ import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -48,6 +54,7 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -112,7 +119,7 @@ public final class Dummies {
 	}
 
 	private record Respawn(ResourceKey<Level> level, Vec3 pos, float yRot, UUID owner, Component name,
-						   Map<EquipmentSlot, ItemStack> armor, long at) {
+						   Map<EquipmentSlot, ItemStack> armor, ResolvableProfile skin, long at) {
 	}
 
 	private Dummies() {
@@ -132,6 +139,12 @@ public final class Dummies {
 			.then(literal("remove").executes(c -> remove(c.getSource())))
 			.then(literal("reset").executes(c -> reset(c.getSource())))
 			.then(literal("help").executes(c -> help(c.getSource())))
+			.then(literal("skin")
+				.then(literal("dummy").executes(c -> setSkin(c.getSource(), "dummy")))
+				.then(literal("mine").executes(c -> setSkin(c.getSource(), "mine")))
+				.then(argument("player", StringArgumentType.word())
+					.suggests((c, builder) -> SharedSuggestionProvider.suggest(c.getSource().getOnlinePlayerNames(), builder))
+					.executes(c -> setSkin(c.getSource(), StringArgumentType.getString(c, "player")))))
 			.then(armor));
 	}
 
@@ -140,6 +153,7 @@ public final class Dummies {
 		ModCommands.helpLine(message, "dummy", "make one in front of you, replacing your old one");
 		ModCommands.helpLine(message, "dummy armor <material|mine|none>", "a full set, or a copy of what you wear");
 		ModCommands.helpLine(message, "dummy armor <head|chest|legs|feet> <item>", "one piece, enchantments allowed");
+		ModCommands.helpLine(message, "dummy skin <dummy|mine|player>", "its look: the dummy skin, yours or a player's");
 		ModCommands.helpLine(message, "dummy reset", "back to full health");
 		ModCommands.helpLine(message, "dummy remove", "take it away");
 		source.sendSuccess(() -> message, false);
@@ -150,11 +164,13 @@ public final class Dummies {
 
 	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
 		ServerPlayer player = source.getPlayerOrException();
-		Map<EquipmentSlot, ItemStack> armor = current(player.getUUID()).map(Dummies::armorOf).orElseGet(Map::of);
+		Optional<Dummy> old = current(player.getUUID());
+		Map<EquipmentSlot, ItemStack> armor = old.map(Dummies::armorOf).orElseGet(Map::of);
+		ResolvableProfile skin = old.map(dummy -> dummy.entity.getProfile()).orElseGet(Dummies::dummySkin);
 		removeAll(player.getUUID());
 		Vec3 ahead = Vec3.directionFromRotation(0, player.getYRot()).scale(2.5);
 		Mannequin dummy = create(player.level(), player.position().add(ahead), player.position(), player.getYRot() + 180,
-			player.getUUID(), Component.literal(player.getGameProfile().name() + "'s Dummy"), armor);
+			player.getUUID(), Component.literal(player.getGameProfile().name() + "'s Dummy"), armor, skin);
 		if (dummy == null) {
 			throw ModCommands.error("The dummy couldn't be made here.");
 		}
@@ -206,6 +222,58 @@ public final class Dummies {
 		return 1;
 	}
 
+	private static int setSkin(CommandSourceStack source, String which) throws CommandSyntaxException {
+		Dummy dummy = mine(source);
+		ServerPlayer player = source.getPlayerOrException();
+		ResolvableProfile skin;
+		String described;
+		if (which.equals("dummy")) {
+			skin = dummySkin();
+			described = "the dummy skin";
+		} else if (which.equals("mine")) {
+			// The profile players see, a SkinsRestorer skin included.
+			skin = ResolvableProfile.createResolved(player.getGameProfile());
+			described = "your skin";
+		} else {
+			ServerPlayer online = source.getServer().getPlayerList().getPlayerByName(which);
+			// Offline players: the client looks the name up, as for player heads.
+			skin = online != null ? ResolvableProfile.createResolved(online.getGameProfile()) : ResolvableProfile.createUnresolved(which);
+			described = (online != null ? online.getGameProfile().name() : which) + "'s skin";
+		}
+		dummy.entity.setProfile(skin);
+		source.sendSuccess(() -> Component.literal("Your dummy now has " + described + ".").withStyle(ChatFormatting.GRAY), false);
+		return 1;
+	}
+
+	private static ResolvableProfile dummySkin;
+
+	/**
+	 * The dummy's own skin: made with Z-Image and uploaded once through MineSkin, since game clients only load skins from
+	 * Mojang's texture server. The signed texture is in {@code serverutils/dummy-skin.json}; without it, the default skin.
+	 */
+	static ResolvableProfile dummySkin() {
+		if (dummySkin == null) {
+			dummySkin = loadDummySkin();
+		}
+		return dummySkin;
+	}
+
+	private static ResolvableProfile loadDummySkin() {
+		try (var in = Dummies.class.getResourceAsStream("/serverutils/dummy-skin.json")) {
+			if (in != null) {
+				var json = com.google.gson.JsonParser.parseString(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+				if (json.has("value")) {
+					String signature = json.has("signature") ? json.get("signature").getAsString() : null;
+					var properties = new PropertyMap(ImmutableMultimap.of("textures", new Property("textures", json.get("value").getAsString(), signature)));
+					return ResolvableProfile.createResolved(new GameProfile(UUID.nameUUIDFromBytes("serverutils:dummy".getBytes()), "Dummy", properties));
+				}
+			}
+		} catch (java.io.IOException | RuntimeException e) {
+			ServerUtils.LOGGER.warn("Could not read the dummy skin: {}", e.getMessage());
+		}
+		return Mannequin.DEFAULT_PROFILE;
+	}
+
 	private static Dummy mine(CommandSourceStack source) throws CommandSyntaxException {
 		return current(source.getPlayerOrException().getUUID())
 			.orElseThrow(() -> ModCommands.error("You have no dummy here. /dummy makes one."));
@@ -238,7 +306,7 @@ public final class Dummies {
 	}
 
 	public static @Nullable Mannequin create(ServerLevel level, Vec3 pos, Vec3 fallback, float yRot, UUID owner,
-											 Component name, Map<EquipmentSlot, ItemStack> armor) {
+											 Component name, Map<EquipmentSlot, ItemStack> armor, ResolvableProfile skin) {
 		Mannequin dummy = EntityTypes.MANNEQUIN.create(level, EntitySpawnReason.COMMAND);
 		if (dummy == null) {
 			return null;
@@ -258,6 +326,7 @@ public final class Dummies {
 		dummy.addTag(TAG);
 		dummy.addTag(OWNER_TAG + owner);
 		armor.forEach(dummy::setItemSlot);
+		dummy.setProfile(skin);
 		Dummy state = new Dummy(dummy, owner);
 		LOADED.put(dummy.getUUID(), state);
 		setUp(state);
@@ -452,7 +521,7 @@ public final class Dummies {
 		if (seconds > 0) {
 			RESPAWNS.add(new Respawn(level.dimension(), entity.position(), entity.getYRot(), dummy.owner,
 				entity.getCustomName() == null ? Component.literal("Dummy") : entity.getCustomName(), armorOf(dummy),
-				level.getGameTime() + seconds * 20L));
+				dummy.entity.getProfile(), level.getGameTime() + seconds * 20L));
 		}
 	}
 
@@ -485,7 +554,7 @@ public final class Dummies {
 			} else if (level.getGameTime() >= respawn.at()) {
 				it.remove();
 				if (current(respawn.owner()).isEmpty() && level.isLoaded(net.minecraft.core.BlockPos.containing(respawn.pos()))) {
-					create(level, respawn.pos(), respawn.pos(), respawn.yRot(), respawn.owner(), respawn.name(), respawn.armor());
+					create(level, respawn.pos(), respawn.pos(), respawn.yRot(), respawn.owner(), respawn.name(), respawn.armor(), respawn.skin());
 				}
 			}
 		}

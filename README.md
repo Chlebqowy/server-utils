@@ -179,11 +179,15 @@ marks you at once. Anything you do brings you back.
 /dummy armor mine                           a copy of the armor you wear, enchantments included
 /dummy armor none
 /dummy armor <head|chest|legs|feet> <item>  one piece, e.g. diamond_chestplate[enchantments={protection:4}]
+/dummy skin <dummy|mine|player>             the dummy skin, your skin or another player's
 /dummy reset                                back to full health
 /dummy remove
 ```
 
-A player-shaped dummy (a vanilla mannequin) with a player's 20 health. Armor, enchantments and effects
+![The dummy skin: a burlap sack with stitched eyes, a target on the chest and wooden legs](tools/dummy-skin/preview.png)
+
+A player-shaped dummy (a vanilla mannequin) with a player's 20 health, wearing its own skin: a burlap
+sack with stitched eyes, a target on its chest, straw hands and wooden post legs. Armor, enchantments and effects
 reduce damage exactly as they would for a player wearing them; the game's damage cooldown applies too.
 
 - **Only you see it.** Other players' clients are never told it exists: it doesn't render for them,
@@ -196,7 +200,14 @@ reduce damage exactly as they would for a player wearing them; the game's damage
 - **When it dies** everyone gets its death message, like a player's (`Chlebqowy's Dummy was slain by
   Chlebqowy`). You get the time from the first hit to the death, in seconds and ticks, with the hits,
   total damage and damage per second. Then it comes back after `respawn-seconds`.
-- Dummies keep their armor through restarts; nothing drops from them.
+- `/dummy skin mine` uses the skin players see on you, a SkinsRestorer skin included; `/dummy skin <player>`
+  uses an online player's skin, or for other names whatever the game finds for that name.
+- Dummies keep their armor and skin through restarts and respawns; nothing drops from them.
+
+The dummy skin's materials were made with Z-Image and put together by `tools/dummy-skin/make_skin.py`.
+Game clients only load skins from Mojang's texture server, so it was uploaded once through
+[MineSkin](https://mineskin.org) (unlisted); the signed texture is in
+`src/main/resources/serverutils/dummy-skin.json`. Nothing contacts MineSkin while the server runs.
 
 ## Inventory and ender chest
 

@@ -10,6 +10,7 @@ Each release is a `## <version> - <date>` heading with `- ` lines; a line may co
 - Projectiles fly through it and still hit it; other players can't see, touch or hit it
 - Its death message goes to everyone, and its owner gets the time from first hit to death
 - New config section `dummy` and `commands dummy`
+- The dummy wears its own skin, a burlap target dummy; `/dummy skin <dummy|mine|player>` changes it
 
 ## 1.4.1 - 2026-12-18
 

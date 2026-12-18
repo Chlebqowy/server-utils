@@ -5,3 +5,4 @@ accessible field net/minecraft/server/MinecraftServer playerDataStorage Lnet/min
 accessible method net/minecraft/world/entity/decoration/Mannequin setImmovable (Z)V
 accessible method net/minecraft/world/entity/decoration/Mannequin setDescription (Lnet/minecraft/network/chat/Component;)V
 accessible method net/minecraft/world/entity/decoration/Mannequin setHideDescription (Z)V
+accessible method net/minecraft/world/entity/decoration/Mannequin setProfile (Lnet/minecraft/world/item/component/ResolvableProfile;)V

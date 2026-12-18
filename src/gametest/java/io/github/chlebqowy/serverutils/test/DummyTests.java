@@ -23,6 +23,11 @@ public class DummyTests {
 			entity -> entity.isAlive() && entity.entityTags().contains("serverutils.dummy"));
 	}
 
+	private static String texture(Mannequin dummy) {
+		var textures = dummy.getProfile().partialProfile().properties().get("textures");
+		return textures.isEmpty() ? "" : new String(java.util.Base64.getDecoder().decode(textures.iterator().next().value()));
+	}
+
 	@GameTest(maxTicks = 300)
 	public void dummyForOwnerOnly(GameTestHelper h) {
 		ServerLevel level = h.getLevel();
@@ -43,6 +48,18 @@ public class DummyTests {
 				h.assertTrue(dummy[0].broadcastToPlayer(owner) && !dummy[0].broadcastToPlayer(other), "only the owner is sent it");
 				h.assertTrue(!dummy[0].blocksBuilding, "doesn't block other players' building");
 				h.assertTrue(dummy[0].getX() > owner.getX() + 2, "in front of the owner");
+				h.assertTrue(texture(dummy[0]).contains("820d757c122a53706ddcd39f7014f71fa1e59ad4fcccf99546b724f887c49d4c")
+					&& !dummy[0].getProfile().partialProfile().properties().get("textures").iterator().next().signature().isEmpty(),
+					"the generated dummy skin, signed");
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy skin dummyOther");
+				h.assertTrue(dummy[0].getProfile().partialProfile().id().equals(other.getUUID()), "another player's skin");
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy skin NotOnlineName");
+				h.assertTrue(dummy[0].getProfile().name().orElseThrow().equals("NotOnlineName"), "an offline name for the client to look up");
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy skin mine");
+				h.assertTrue(dummy[0].getProfile().partialProfile().id().equals(owner.getUUID()), "your own skin");
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy skin dummy");
+				h.assertTrue(texture(dummy[0]).contains("820d757c"), "back to the dummy skin");
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy skin mine");
 
 				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy armor diamond");
 				h.assertTrue(dummy[0].getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE), "armor set");
@@ -94,6 +111,7 @@ public class DummyTests {
 			.thenExecute(() -> {
 				List<Mannequin> back = dummies(h, owner);
 				h.assertTrue(back.size() == 1 && back.getFirst().getHealth() == 20, "back after respawn-seconds: " + back);
+				h.assertTrue(back.getFirst().getProfile().partialProfile().id().equals(owner.getUUID()), "with the same skin");
 				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy remove");
 				h.assertTrue(AfkInvSeeTests.fails(owner, PermissionLevel.ALL, "dummy remove"), "nothing left to remove");
 				owner.level().getServer().getPlayerList().remove(owner);
