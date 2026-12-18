@@ -3,6 +3,7 @@ package io.github.chlebqowy.serverutils.test;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.github.chlebqowy.serverutils.Changelog;
 import io.github.chlebqowy.serverutils.Config;
 import io.github.chlebqowy.serverutils.NameColors;
 import io.github.chlebqowy.serverutils.test.ChunkloadTests.User;
@@ -10,12 +11,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Optional;
+import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.arguments.ComponentArgument;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -196,5 +199,38 @@ public class ServerUtilsTests {
 				player[0].level().getServer().getPlayerList().remove(player[0]);
 			})
 			.thenSucceed();
+	}
+
+	@GameTest
+	public void versionAndChangelog(GameTestHelper h) {
+		String version = Changelog.version();
+		h.assertTrue(Changelog.release(version).isPresent(), "CHANGELOG.md has an entry for " + version);
+		h.assertTrue(Changelog.compare("1.10.0", "1.9.0") > 0 && Changelog.compare("1.4", "1.4.0") == 0, "numeric order");
+		var parsed = Changelog.releases().stream().filter(release -> release.version().equals("1.2.0")).findFirst().orElseThrow();
+		h.assertTrue(parsed.lines().stream().anyMatch(line -> line.endsWith("redstone blocks per kind of block")), "continued lines are joined: " + parsed.lines());
+
+		User admin = ChunkloadTests.admin(h, "versionAdmin");
+		admin.run("server-utils version");
+		h.assertTrue(admin.lastReply().startsWith("Server Utils " + version) && admin.lastReply().contains("Releases: "), admin.lastReply());
+		admin.run("server-utils version 1.0.0");
+		h.assertTrue(admin.lastReply().contains("Overlapping chunkloads"), admin.lastReply());
+		admin.fail(h, "server-utils version 9.9.9", "No release");
+		new User(h, "versionPlayer", PermissionLevel.ALL).fail(h, "server-utils version", "");
+
+		MinecraftServer server = h.getLevel().getServer();
+		UUID id = UUID.randomUUID();
+		h.assertTrue(Changelog.forJoin(server, id, false).isEmpty(), "not for players");
+		Changelog.Seen.get(server).setSeen(id, "1.2.0");
+		Config.CHANGELOG_ON_JOIN.set(false);
+		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "turned off");
+		Config.CHANGELOG_ON_JOIN.set(true);
+		String text = Changelog.forJoin(server, id, true).orElseThrow().getString();
+		h.assertTrue(text.startsWith("Server Utils was updated from 1.2.0 to " + version) && text.contains("\n1.3.0")
+			&& text.contains("\n" + version) && !text.contains("Admin log in"), "skipped releases, not older ones: " + text);
+		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "only once");
+		h.assertTrue(Changelog.forJoin(server, UUID.randomUUID(), true).map(Component::getString)
+			.map(first -> first.startsWith("Server Utils " + version + " is installed.") && !first.contains("\n1.3.0")).orElse(true),
+			"a new admin gets this release at most");
+		h.succeed();
 	}
 }

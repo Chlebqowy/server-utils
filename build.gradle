@@ -37,6 +37,10 @@ processResources {
 	filesMatching("fabric.mod.json") {
 		expand "version": version
 	}
+	// Shown in game by /server-utils version and to admins after an update.
+	from(rootProject.file("CHANGELOG.md")) {
+		into "serverutils"
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {

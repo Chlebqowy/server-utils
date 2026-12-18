@@ -16,6 +16,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/afk` | all | Mark yourself AFK until you do something |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
+| `/server-utils version [release]` | admin | The installed version and a release's changelog |
 
 The string dupe and the SkinsRestorer fix have no command.
 
@@ -32,6 +33,12 @@ Everything is set with `/server-utils`. A change applies at once and is saved in
 ```
 
 The first start takes the settings from an old `config/chunkload.json`.
+
+### Version and changelog
+
+`/server-utils version` shows the installed version and its changelog, with buttons for every other
+release. Admins get the changelog once, on their first join after an update, with every release they
+skipped. Turn that off with `general changelog-on-join`. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ### Admin log
 
@@ -51,6 +58,7 @@ Over 5 MB the file moves to `server-utils-admin.1.log`.
 | --- | --- | --- |
 | `admin-permission-level` | `3` | Operator level that counts as admin |
 | `admin-log` | `true` | Write admin actions to `logs/server-utils-admin.log` |
+| `changelog-on-join` | `true` | Show admins what changed on their first join after an update |
 
 ### `commands`
 

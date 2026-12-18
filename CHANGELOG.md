@@ -1,0 +1,41 @@
+# Changelog
+
+Shown in game by `/server-utils version`, and to admins on their first join after an update.
+Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
+
+## 1.4.0 - 2026-12-18
+
+- `/server-utils version` shows the installed version and the changelog of any release
+- Admins get the changelog on their first join after an update, every skipped release included
+- New option `general changelog-on-join`
+
+## 1.3.0 - 2026-12-18
+
+- AFK: idle players get a dark gray `[AFK]` in the tab list; `/afk` marks yourself
+- Optional AFK kick (`afk kick-minutes`), admins exempt unless `afk kick-admins`
+- `/invsee` and `/endersee` open a player's inventory or ender chest, also for offline players
+- Opening and using those views goes into the admin log
+
+## 1.2.0 - 2026-12-18
+
+- Admin log in `logs/server-utils-admin.log`, read with `/server-utils log [lines]`
+- Players are told when an admin changes their chunkloads or limit, on join if they were offline
+- `/chunkload limit <player> [chunks|reset]` sets one player's chunk limit
+- `/chunkload info` and `/chunkload usage server` show mobs, items, block entities and redstone blocks
+  per kind of block
+- `/perm-effect give|remove @everyone`, with players left out when their effect is removed
+- Permanent effects removed while a player was offline are taken off when they join
+
+## 1.1.0 - 2026-12-18
+
+- Admins: `/chunkload usage server`, `/chunkload list <player>`, `/chunkload add ... for <player>`,
+  `/chunkload remove` and `removeall` for other players
+- Admins: `/namecolor`, `/prefix` and `/suffix ... for <players>`
+
+## 1.0.0 - 2026-12-18
+
+- Chunkload, Classic String Dupe and NameColors in one mod, with the SkinsRestorer login fix
+- Overlapping chunkloads: shared chunks stay loaded while one of them is active, with a warning
+- `/perm-effect`: effects that last forever, even through death
+- One config command, `/server-utils <section> <option> <value>`, applied at once
+- Every command can be set to `disabled`, `admin` or `all`

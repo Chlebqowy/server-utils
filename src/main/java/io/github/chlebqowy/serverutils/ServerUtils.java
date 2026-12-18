@@ -27,7 +27,10 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Afk.register(dispatcher);
 			InvSee.register(dispatcher);
 		});
-		ServerLifecycleEvents.SERVER_STARTED.register(ChunkloadManager::start);
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			Changelog.onServerStart(server);
+			ChunkloadManager.start(server);
+		});
 		ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
 			ChunkloadManager.stop();
 			Afk.clear();
@@ -43,6 +46,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 		ServerPlayerEvents.JOIN.register(player -> {
 			PermEffects.apply(player);
 			PlayerData.deliverNotices(player);
+			Changelog.onJoin(player);
 		});
 		// Death clears every effect, so the new player object gets them back straight away.
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> PermEffects.apply(newPlayer));

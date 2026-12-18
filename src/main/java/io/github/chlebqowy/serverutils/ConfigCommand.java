@@ -6,11 +6,14 @@ import static net.minecraft.commands.Commands.literal;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
 import net.minecraft.ChatFormatting;
+import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -28,6 +31,11 @@ public final class ConfigCommand {
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		LiteralArgumentBuilder<CommandSourceStack> root = literal(NAME).requires(ModCommands::isAdmin).executes(c -> overview(c.getSource()))
+			.then(literal("version")
+				.executes(c -> showVersion(c.getSource(), Changelog.version()))
+				.then(argument("release", StringArgumentType.word())
+					.suggests((c, builder) -> SharedSuggestionProvider.suggest(Changelog.releases().stream().map(Changelog.Release::version), builder))
+					.executes(c -> showVersion(c.getSource(), StringArgumentType.getString(c, "release")))))
 			.then(literal("log")
 				.executes(c -> showLog(c.getSource(), 50))
 				.then(argument("lines", IntegerArgumentType.integer(1, 1000)).executes(c -> showLog(c.getSource(), IntegerArgumentType.getInteger(c, "lines")))));
@@ -93,6 +101,24 @@ public final class ConfigCommand {
 	}
 
 	/** The last lines of logs/server-utils-admin.log, oldest first. */
+	/** The installed version, one release's changelog, and buttons for every other release. */
+	private static int showVersion(CommandSourceStack source, String version) throws CommandSyntaxException {
+		String installed = Changelog.version();
+		Changelog.Release release = Changelog.release(version)
+			.orElseThrow(() -> ModCommands.error(version.equals(installed) ? "The changelog has no entry for " + version + "." : "No release " + version + "."));
+		MutableComponent message = ModCommands.title("Server Utils " + installed)
+			.append(Component.literal(" for Minecraft " + SharedConstants.getCurrentVersion().name()).withStyle(ChatFormatting.GRAY))
+			.append("\n").append(Changelog.describe(release));
+		MutableComponent others = Component.literal("\nReleases: ").withStyle(ChatFormatting.GRAY);
+		for (Changelog.Release other : Changelog.releases()) {
+			others.append(other.version().equals(version)
+				? Component.literal("[" + other.version() + "]").withStyle(ChatFormatting.GOLD)
+				: ModCommands.button(other.version(), NAME + " version " + other.version(), true)).append(" ");
+		}
+		source.sendSuccess(() -> message.append(others), false);
+		return 1;
+	}
+
 	private static int showLog(CommandSourceStack source, int lines) throws CommandSyntaxException {
 		java.util.List<String> tail;
 		try {

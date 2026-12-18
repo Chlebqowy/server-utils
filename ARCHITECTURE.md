@@ -18,6 +18,10 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   chat style (gold titles, aqua commands, gray details) and `error`.
 - `AdminLog`: `logs/server-utils-admin.log`, appended on every admin action, rotated at 5 MB, read by
   `/server-utils log [lines]` (`ConfigCommand.showLog`).
+- `Changelog`: parses `CHANGELOG.md` (copied into the jar as `serverutils/CHANGELOG.md` by `processResources`) for
+  `/server-utils version [release]`. SavedData `data/serverutils/versions.dat` keeps the version the server last ran
+  and the last one each admin saw; on join admins get every release after that (or after the server's previous
+  version). Each release needs a `## x.y.z - date` entry: a test checks the current version has one.
 - `PlayerData`: SavedData `data/serverutils/players.dat` with per-player chunk limit and notices, delivered on join.
 - `MixinPlugin`: leaves out `SkinsRestorerLoginMixin` unless the `skinsrestorer` mod is loaded or
   `-Dserverutils.skinsrestorer-patch=true` (set for `runGameTest`).

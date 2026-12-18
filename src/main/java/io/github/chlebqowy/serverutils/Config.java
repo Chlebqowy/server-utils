@@ -47,6 +47,8 @@ public final class Config {
 
 	public static final Option<Integer> ADMIN_LEVEL = integer(Section.GENERAL, "admin-permission-level", 3, 1, 4,
 		"Operator level that counts as admin. Admins can use /server-utils and manage everyone's chunkloads.");
+	public static final Option<Boolean> CHANGELOG_ON_JOIN = bool(Section.GENERAL, "changelog-on-join", true,
+		"Show admins what changed when they first join after an update, every skipped release included.");
 	public static final Option<Boolean> ADMIN_LOG = bool(Section.GENERAL, "admin-log", true,
 		"Write admin actions to logs/server-utils-admin.log: config, permanent effects, other players' chunkloads and name colors.");
 
