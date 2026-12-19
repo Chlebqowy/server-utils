@@ -29,19 +29,41 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code /adminvote}: a vote among everyone who may use the command, one at a time. {@code run} votes on a command
- * that runs when the vote passes, {@code ask} on any text, which somebody then does by hand. A passed command runs as
- * the player who asked, with their own permissions, so a vote never allows more than they could do alone.
- * The outcome is always decided in {@link #tick}. Server thread only.
+ * {@code /adminvote} and {@code /playervote}: a vote among everyone who may use that command, one of each at a time.
+ * {@code run} votes on a command that runs when the vote passes, {@code ask} on any text, which somebody then does by
+ * hand. A passed command runs as the player who asked, with their own permissions, so a vote never allows more than they
+ * could do alone. The outcome is always decided in {@link #tick}. Server thread only.
  */
-public final class AdminVote {
+public final class Votes {
 	private static final int TICKS_PER_SECOND = 20;
 
-	private static @Nullable Vote current;
+	private static final Votes ADMIN = new Votes("adminvote", "Admin vote", "admins", Config.ADMINVOTE_COMMAND,
+		Config.VOTE_PERCENT_FOR, Config.VOTE_MIN_ADMINS, Config.VOTE_SECONDS);
+	private static final Votes PLAYER = new Votes("playervote", "Player vote", "players", Config.PLAYERVOTE_COMMAND,
+		Config.PLAYER_VOTE_PERCENT_FOR, Config.PLAYER_VOTE_MIN_PLAYERS, Config.PLAYER_VOTE_SECONDS);
+	private static final List<Votes> ALL = List.of(ADMIN, PLAYER);
+
 	/** Never reused while the server runs, so the buttons of an old message can't vote on something new. */
 	private static int lastId;
 
-	private AdminVote() {
+	private final String name;
+	private final String title;
+	private final String who;
+	private final Config.Option<Access> access;
+	private final Config.Option<Integer> percentFor;
+	private final Config.Option<Integer> minVoters;
+	private final Config.Option<Integer> seconds;
+	private @Nullable Vote current;
+
+	private Votes(String name, String title, String who, Config.Option<Access> access, Config.Option<Integer> percentFor,
+		Config.Option<Integer> minVoters, Config.Option<Integer> seconds) {
+		this.name = name;
+		this.title = title;
+		this.who = who;
+		this.access = access;
+		this.percentFor = percentFor;
+		this.minVoters = minVoters;
+		this.seconds = seconds;
 	}
 
 	private record Ballot(String name, boolean yes) {
@@ -62,8 +84,12 @@ public final class AdminVote {
 	}
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		dispatcher.register(literal("adminvote").requires(source -> ModCommands.allows(source, Config.ADMINVOTE_COMMAND))
-			.executes(AdminVote::show)
+		ALL.forEach(votes -> votes.registerCommand(dispatcher));
+	}
+
+	private void registerCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(literal(name).requires(source -> ModCommands.allows(source, access))
+			.executes(this::show)
 			.then(literal("run").then(argument("command", StringArgumentType.greedyString())
 				.suggests((c, builder) -> suggestCommand(dispatcher, c.getSource(), builder))
 				.executes(c -> start(c, StringArgumentType.getString(c, "command"), true))))
@@ -73,7 +99,7 @@ public final class AdminVote {
 				.then(argument("id", IntegerArgumentType.integer(1)).executes(c -> vote(c, true, IntegerArgumentType.getInteger(c, "id")))))
 			.then(literal("no").executes(c -> vote(c, false, null))
 				.then(argument("id", IntegerArgumentType.integer(1)).executes(c -> vote(c, false, IntegerArgumentType.getInteger(c, "id")))))
-			.then(literal("cancel").executes(AdminVote::cancel)));
+			.then(literal("cancel").executes(this::cancel)));
 	}
 
 	/** Completes the voted command as if it were typed on its own. */
@@ -95,15 +121,15 @@ public final class AdminVote {
 		return command.startsWith("/") ? command.substring(1) : command;
 	}
 
-	private static int start(CommandContext<CommandSourceStack> c, String text, boolean command) throws CommandSyntaxException {
+	private int start(CommandContext<CommandSourceStack> c, String text, boolean command) throws CommandSyntaxException {
 		ServerPlayer player = c.getSource().getPlayerOrException();
 		MinecraftServer server = c.getSource().getServer();
 		if (current != null) {
 			throw ModCommands.error("There is already a vote, by " + current.ownerName() + ". Wait for it to end.");
 		}
 		int voters = voters(server).size();
-		if (voters < Config.VOTE_MIN_ADMINS.get()) {
-			throw ModCommands.error("A vote needs at least " + Config.VOTE_MIN_ADMINS.get() + " admins online, and there "
+		if (voters < minVoters.get()) {
+			throw ModCommands.error("A vote needs at least " + minVoters.get() + " " + who + " online, and there "
 				+ (voters == 1 ? "is 1." : "are " + voters + "."));
 		}
 		String shown = (command ? withoutSlash(text) : text).strip();
@@ -112,10 +138,10 @@ public final class AdminVote {
 		}
 
 		Vote vote = new Vote(++lastId, player.getUUID(), player.getGameProfile().name(), shown, command,
-			server.getTickCount() + Config.VOTE_SECONDS.get() * TICKS_PER_SECOND, new LinkedHashMap<>());
+			server.getTickCount() + seconds.get() * TICKS_PER_SECOND, new LinkedHashMap<>());
 		vote.ballots().put(player.getUUID(), new Ballot(vote.ownerName(), true));
 		current = vote;
-		AdminLog.log(vote.ownerName(), "started a vote: " + vote.shown());
+		log(vote, "started a vote: ");
 		tell(server, describe(server, vote));
 		return 1;
 	}
@@ -130,109 +156,126 @@ public final class AdminVote {
 		if (ContextChain.tryFlatten(parsed.getContext().build(command)).isEmpty()) {
 			throw ModCommands.error("That command isn't complete.");
 		}
-		if (parsed.getContext().getNodes().getFirst().getNode().getName().equals("adminvote")) {
-			throw ModCommands.error("A vote can't be about /adminvote.");
+		if (ALL.stream().anyMatch(votes -> votes.name.equals(parsed.getContext().getNodes().getFirst().getNode().getName()))) {
+			throw ModCommands.error("A vote can't be about another vote.");
 		}
 	}
 
-	private static int vote(CommandContext<CommandSourceStack> c, boolean yes, @Nullable Integer id) throws CommandSyntaxException {
+	private int vote(CommandContext<CommandSourceStack> c, boolean yes, @Nullable Integer id) throws CommandSyntaxException {
 		ServerPlayer player = c.getSource().getPlayerOrException();
 		Vote vote = running();
 		if (id != null && id != vote.id()) {
 			throw ModCommands.error("That vote is over.");
 		}
-		String name = player.getGameProfile().name();
-		Ballot before = vote.ballots().put(player.getUUID(), new Ballot(name, yes));
+		String voter = player.getGameProfile().name();
+		Ballot before = vote.ballots().put(player.getUUID(), new Ballot(voter, yes));
 		if (before != null && before.yes() == yes) {
 			throw ModCommands.error("You already voted " + (yes ? "yes." : "no."));
 		}
-		tell(c.getSource().getServer(), Component.literal(name).append(Component.literal(" voted ").withStyle(ChatFormatting.GRAY))
+		tell(c.getSource().getServer(), Component.literal(voter).append(Component.literal(" voted ").withStyle(ChatFormatting.GRAY))
 			.append(yes ? Component.literal("yes").withStyle(ChatFormatting.GREEN) : Component.literal("no").withStyle(ChatFormatting.RED))
 			.append(Component.literal(" (" + tally(vote) + ")").withStyle(ChatFormatting.GRAY)));
 		return 1;
 	}
 
-	private static int cancel(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+	private int cancel(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
 		Vote vote = running();
 		if (!c.getSource().getPlayerOrException().getUUID().equals(vote.owner())) {
 			throw ModCommands.error("Only " + vote.ownerName() + " can cancel this vote. You can vote no.");
 		}
 		current = null;
-		AdminLog.log(vote.ownerName(), "cancelled the vote: " + vote.shown());
+		log(vote, "cancelled the vote: ");
 		tell(c.getSource().getServer(), Component.literal(vote.ownerName() + " cancelled the vote.").withStyle(ChatFormatting.YELLOW));
 		return 1;
 	}
 
-	private static int show(CommandContext<CommandSourceStack> c) {
+	private int show(CommandContext<CommandSourceStack> c) {
 		if (current != null) {
 			Component message = describe(c.getSource().getServer(), current);
 			c.getSource().sendSuccess(() -> message, false);
 			return 1;
 		}
-		MutableComponent help = ModCommands.title("Admin vote");
-		ModCommands.helpLine(help, "adminvote run <command>", "Vote on a command. It runs as you if the vote passes");
-		ModCommands.helpLine(help, "adminvote ask <text>", "Vote on anything else. Somebody then does it by hand");
-		ModCommands.helpLine(help, "adminvote yes", "Vote yes. You can change your vote until the end");
-		ModCommands.helpLine(help, "adminvote no", "Vote no");
-		ModCommands.helpLine(help, "adminvote cancel", "Stop your own vote");
+		MutableComponent help = ModCommands.title(title);
+		ModCommands.helpLine(help, name + " run <command>", "Vote on a command. It runs as you if the vote passes");
+		ModCommands.helpLine(help, name + " ask <text>", "Vote on anything else. Somebody then does it by hand");
+		ModCommands.helpLine(help, name + " yes", "Vote yes. You can change your vote until the end");
+		ModCommands.helpLine(help, name + " no", "Vote no");
+		ModCommands.helpLine(help, name + " cancel", "Stop your own vote");
 		help.append(Component.literal("\n" + rules()).withStyle(ChatFormatting.GRAY));
 		c.getSource().sendSuccess(() -> help, false);
 		return 1;
 	}
 
-	private static Vote running() throws CommandSyntaxException {
+	private Vote running() throws CommandSyntaxException {
 		if (current == null) {
 			throw ModCommands.error("There is no vote right now.");
 		}
 		return current;
 	}
 
-	private static String rules() {
-		return "Passes with " + Config.VOTE_PERCENT_FOR.get() + "% yes if at least " + Config.VOTE_MIN_ADMINS.get() + " vote.";
+	private String rules() {
+		return "Passes with " + percentFor.get() + "% yes if at least " + minVoters.get() + " vote.";
+	}
+
+	/** Questions among players are no admin action, only commands are. */
+	private void log(Vote vote, String action) {
+		if (this == ADMIN || vote.command()) {
+			AdminLog.log(vote.ownerName(), name + ": " + action + vote.shown());
+		}
 	}
 
 	private static String tally(Vote vote) {
 		return vote.yes() + " yes, " + vote.no() + " no";
 	}
 
-	private static Component describe(MinecraftServer server, Vote vote) {
-		int seconds = Math.max(0, vote.endTick() - server.getTickCount()) / TICKS_PER_SECOND;
-		return ModCommands.title("Admin vote").append(Component.literal(" by " + vote.ownerName()
+	private Component describe(MinecraftServer server, Vote vote) {
+		int secondsLeft = Math.max(0, vote.endTick() - server.getTickCount()) / TICKS_PER_SECOND;
+		return ModCommands.title(title).append(Component.literal(" by " + vote.ownerName()
 				+ (vote.command() ? ", to run" : "")).withStyle(ChatFormatting.GRAY))
 			.append("\n").append(Component.literal(vote.shown()).withStyle(vote.command() ? ChatFormatting.AQUA : ChatFormatting.WHITE))
-			.append("\n").append(ModCommands.button("Yes", "adminvote yes " + vote.id(), true, ChatFormatting.GREEN, "Vote yes"))
-			.append(" ").append(ModCommands.button("No", "adminvote no " + vote.id(), true, ChatFormatting.RED, "Vote no"))
-			.append(Component.literal(" " + tally(vote) + ", " + seconds + " s left. " + rules()).withStyle(ChatFormatting.GRAY));
+			.append("\n").append(ModCommands.button("Yes", name + " yes " + vote.id(), true, ChatFormatting.GREEN, "Vote yes"))
+			.append(" ").append(ModCommands.button("No", name + " no " + vote.id(), true, ChatFormatting.RED, "Vote no"))
+			.append(Component.literal(" " + tally(vote) + ", " + secondsLeft + " s left. " + rules()).withStyle(ChatFormatting.GRAY));
 	}
 
-	private static List<ServerPlayer> voters(MinecraftServer server) {
+	private List<ServerPlayer> voters(MinecraftServer server) {
 		return server.getPlayerList().getPlayers().stream()
-			.filter(player -> ModCommands.allows(player.createCommandSourceStack(), Config.ADMINVOTE_COMMAND)).toList();
+			.filter(player -> ModCommands.allows(player.createCommandSourceStack(), access)).toList();
 	}
 
-	private static void tell(MinecraftServer server, Component message) {
+	private void tell(MinecraftServer server, Component message) {
 		voters(server).forEach(player -> player.sendSystemMessage(message));
 	}
 
-	/** Shows a running vote to voters who join. */
+	/** Shows running votes to voters who join. */
 	static void join(ServerPlayer player) {
-		if (current != null && ModCommands.allows(player.createCommandSourceStack(), Config.ADMINVOTE_COMMAND)) {
-			player.sendSystemMessage(describe(player.level().getServer(), current));
+		for (Votes votes : ALL) {
+			if (votes.current != null && ModCommands.allows(player.createCommandSourceStack(), votes.access)) {
+				player.sendSystemMessage(votes.describe(player.level().getServer(), votes.current));
+			}
 		}
 	}
 
 	/** Whether these votes are enough, as a share of the votes given. */
-	public static boolean passes(int yes, int no) {
-		return yes + no >= Config.VOTE_MIN_ADMINS.get() && yes * 100 >= (yes + no) * Config.VOTE_PERCENT_FOR.get();
+	private boolean passes(int yes, int no) {
+		return passes(yes, no, minVoters.get(), percentFor.get());
+	}
+
+	public static boolean passes(int yes, int no, int minVoters, int percentFor) {
+		return yes + no >= minVoters && yes * 100 >= (yes + no) * percentFor;
 	}
 
 	static void tick(MinecraftServer server) {
+		ALL.forEach(votes -> votes.decide(server));
+	}
+
+	private void decide(MinecraftServer server) {
 		Vote vote = current;
 		if (vote == null) {
 			return;
 		}
 		List<ServerPlayer> voters = voters(server);
-		// Someone who is online but no longer an admin has no say. Those who left keep their vote.
+		// Someone who is online but may no longer use the command has no say. Those who left keep their vote.
 		vote.ballots().keySet().removeIf(id -> server.getPlayerList().getPlayer(id) != null
 			&& voters.stream().noneMatch(voter -> voter.getUUID().equals(id)));
 		int open = (int) voters.stream().filter(voter -> !vote.ballots().containsKey(voter.getUUID())).count();
@@ -240,34 +283,33 @@ public final class AdminVote {
 		int no = vote.no();
 		if (server.getTickCount() >= vote.endTick()) {
 			end(server, vote, passes(yes, no));
-		} else if (yes + no >= Config.VOTE_MIN_ADMINS.get() && passes(yes, no + open)) {
+		} else if (yes + no >= minVoters.get() && passes(yes, no + open)) {
 			end(server, vote, true); // Even if everyone else said no
-		} else if (yes + no + open >= Config.VOTE_MIN_ADMINS.get() && !passes(yes + open, no)) {
-			end(server, vote, false); // Even if everyone else said yes
 		}
+		// It never fails early: until time is up, anyone can change their mind or join.
 	}
 
-	private static void end(MinecraftServer server, Vote vote, boolean passed) {
+	private void end(MinecraftServer server, Vote vote, boolean passed) {
 		current = null; // First, since the command may do anything
 		String names = String.join(", ", vote.ballots().values().stream().map(ballot -> ballot.name() + " " + (ballot.yes() ? "yes" : "no")).toList());
-		AdminLog.log(vote.ownerName(), "vote " + (passed ? "passed" : "failed") + " (" + names + "): " + vote.shown());
+		log(vote, "vote " + (passed ? "passed" : "failed") + " (" + names + "): ");
 
-		MutableComponent message = ModCommands.title("Admin vote ")
+		MutableComponent message = ModCommands.title(title + " ")
 			.append(Component.literal(passed ? "passed" : "failed").withStyle(passed ? ChatFormatting.GREEN : ChatFormatting.RED))
 			.append(Component.literal(" (" + tally(vote) + "): ").withStyle(ChatFormatting.GRAY)).append(vote.shown());
 		if (!passed) {
-			if (vote.ballots().size() < Config.VOTE_MIN_ADMINS.get()) {
-				message.append(Component.literal("\nNot enough votes, it needs " + Config.VOTE_MIN_ADMINS.get() + ".").withStyle(ChatFormatting.GRAY));
+			if (vote.ballots().size() < minVoters.get()) {
+				message.append(Component.literal("\nNot enough votes, it needs " + minVoters.get() + ".").withStyle(ChatFormatting.GRAY));
 			}
 			tell(server, message);
 			return;
 		}
 		if (!vote.command()) {
-			tell(server, message.append(Component.literal("\nOne of you can do it now.").withStyle(ChatFormatting.GRAY)));
+			tell(server, message.append(Component.literal("\nSomebody can do it by hand now.").withStyle(ChatFormatting.GRAY)));
 			return;
 		}
 		ServerPlayer owner = server.getPlayerList().getPlayer(vote.owner());
-		if (owner == null || !ModCommands.allows(owner.createCommandSourceStack(), Config.ADMINVOTE_COMMAND)) {
+		if (owner == null || !ModCommands.allows(owner.createCommandSourceStack(), access)) {
 			tell(server, message.append(Component.literal("\n" + vote.ownerName() + " isn't here to run it, so one of you has to. ").withStyle(ChatFormatting.YELLOW))
 				.append(ModCommands.button("Fill in", vote.text(), false)));
 			return;
@@ -277,6 +319,6 @@ public final class AdminVote {
 	}
 
 	static void clear() {
-		current = null;
+		ALL.forEach(votes -> votes.current = null);
 	}
 }

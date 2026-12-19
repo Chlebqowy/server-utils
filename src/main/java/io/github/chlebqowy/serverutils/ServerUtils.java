@@ -33,7 +33,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Playtime.register(dispatcher);
 			InvSee.register(dispatcher);
 			Dummies.register(dispatcher, context);
-			AdminVote.register(dispatcher);
+			Votes.register(dispatcher);
 			ViewPlayer.register(dispatcher);
 			Duel.register(dispatcher);
 		});
@@ -45,7 +45,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			ChunkloadManager.stop();
 			Afk.clear();
 			Dummies.clear();
-			AdminVote.clear();
+			Votes.clear();
 			ViewPlayer.clear();
 			Duel.clear();
 		});
@@ -66,7 +66,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Afk.tick(server);
 			Playtime.tick(server);
 			Dummies.tick(server);
-			AdminVote.tick(server);
+			Votes.tick(server);
 			ViewPlayer.tick(server);
 			Duel.tick(server);
 		});
@@ -77,7 +77,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			PermEffects.apply(player);
 			PlayerData.deliverNotices(player);
 			Changelog.onJoin(player);
-			AdminVote.join(player);
+			Votes.join(player);
 		});
 		// Death clears every effect, so the new player object gets them back straight away.
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> PermEffects.apply(newPlayer));

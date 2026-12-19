@@ -3,6 +3,13 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.10.0 - 2026-12-19
+
+- `/playervote run <command>` and `/playervote ask <text>`: votes among all players, like `/adminvote`. They pass
+  with 80% yes if at least 8 players vote. New config section `player-vote` and option `commands playervote`
+- Both: a vote no longer fails before its time is up, so admins can still change their vote or join.
+  It still passes early once enough said yes
+
 ## 1.9.0 - 2026-12-19
 
 - `/duel <player>` asks someone nearby to a duel, right where you both stand. Whoever dies keeps their items and

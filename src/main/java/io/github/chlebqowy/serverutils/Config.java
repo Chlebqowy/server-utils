@@ -34,6 +34,7 @@ public final class Config {
 		PLAYTIME("playtime", "How long players have played, from /playtime"),
 		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
 		ADMIN_VOTE("admin-vote", "Votes among admins with /adminvote"),
+		PLAYER_VOTE("player-vote", "Votes among all players with /playervote"),
 		DUEL("duel", "Duels between two players with /duel"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
@@ -68,6 +69,7 @@ public final class Config {
 	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
 	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
 	public static final Option<Access> ADMINVOTE_COMMAND = access("adminvote", Access.ADMIN);
+	public static final Option<Access> PLAYERVOTE_COMMAND = access("playervote", Access.ALL);
 	public static final Option<Access> VIEWPLAYER_COMMAND = access("viewplayer", Access.ADMIN);
 	public static final Option<Access> DUEL_COMMAND = access("duel", Access.ALL);
 
@@ -164,7 +166,14 @@ public final class Config {
 	public static final Option<Integer> VOTE_MIN_ADMINS = integer(Section.ADMIN_VOTE, "min-admins", 3, 1, 100,
 		"How many admins must vote, whoever started it included. A vote can't start with fewer online.");
 	public static final Option<Integer> VOTE_SECONDS = integer(Section.ADMIN_VOTE, "seconds", 120, 10, 3600,
-		"How long a vote lasts. It ends earlier once the missing votes can't change the result.");
+		"How long a vote lasts. It passes earlier once the missing votes can't change that, but only fails when time is up.");
+
+	public static final Option<Integer> PLAYER_VOTE_PERCENT_FOR = integer(Section.PLAYER_VOTE, "percent-for", 80, 1, 100,
+		"Percent of the votes given that must be yes.");
+	public static final Option<Integer> PLAYER_VOTE_MIN_PLAYERS = integer(Section.PLAYER_VOTE, "min-players", 8, 1, 1000,
+		"How many players must vote, whoever started it included. A vote can't start with fewer online.");
+	public static final Option<Integer> PLAYER_VOTE_SECONDS = integer(Section.PLAYER_VOTE, "seconds", 120, 10, 3600,
+		"How long a vote lasts. It passes earlier once the missing votes can't change that, but only fails when time is up.");
 
 	public static final Option<Integer> DUEL_REQUEST_SECONDS = integer(Section.DUEL, "request-seconds", 60, 5, 600,
 		"How long a duel request can be accepted.");

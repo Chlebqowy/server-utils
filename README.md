@@ -25,6 +25,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/duel <player>` | all | A fight on the spot where whoever dies keeps everything and goes back to where they started |
 | `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
+| `/playervote ...` | all | The same among all players |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 | `/server-utils version [release]` | admin | The installed version and a release's changelog |
 
@@ -87,6 +88,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `endersee` | `admin` |
 | `dummy` | `all` |
 | `adminvote` | `admin` |
+| `playervote` | `all` |
 | `viewplayer` | `admin` |
 | `duel` | `all` |
 
@@ -172,7 +174,15 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | --- | --- | --- |
 | `percent-for` | `80` | Percent of the votes given that must be yes |
 | `min-admins` | `3` | How many admins must vote, whoever started it included. A vote can't start with fewer online |
-| `seconds` | `120` | How long a vote lasts |
+| `seconds` | `120` | How long a vote lasts. It can pass earlier, but not fail earlier |
+
+### `player-vote`
+
+| Option | Default | |
+| --- | --- | --- |
+| `percent-for` | `80` | Percent of the votes given that must be yes |
+| `min-players` | `8` | How many players must vote, whoever started it included. A vote can't start with fewer online |
+| `seconds` | `120` | How long a vote lasts. It can pass earlier, but not fail earlier |
 
 ### `duel`
 
@@ -318,12 +328,20 @@ and using a view goes into the admin log.
 
 Everyone who may use `/adminvote` sees the vote in chat and can change their mind until it ends. Whoever starts it
 votes yes. It passes if `percent-for` of the votes given are yes and at least `min-admins` voted, so with 3 or 4
-votes everyone has to agree, and with 5 one can be against. It ends early once the missing votes can't
-change the result. There is one vote at a time.
+votes everyone has to agree, and with 5 one can be against. It passes early once the missing votes can't
+change that, but only fails when time is up, since anyone can still change their vote. There is one vote at a time.
 
 A command runs as the admin who started the vote, with their own permissions, so a vote can't do what they couldn't do
 alone. Typos are refused before the vote starts. If they left, the others get a button to fill the command in.
 Votes and who voted what go into the admin log.
+
+## Player vote
+
+`/playervote` works the same as `/adminvote`, with the same subcommands, for everyone who may use it: all players by
+default. It needs 8 votes and 80% yes. One player vote and one admin vote can run at the same time.
+
+A passed command still runs with the permissions of whoever started the vote. For commands only admins can run, an
+admin has to start it. Only votes on commands go into the admin log, not questions.
 
 ## Duel
 
