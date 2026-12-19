@@ -75,6 +75,9 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
+  Every click goes through `ViewMenu.Clicks`: `OfflineData.click` saves their file, then the viewer's, or undoes the
+  click if theirs can't be saved. Unreadable entries are written back as they were. An online view is only valid for
+  the player object in the player list: respawning makes a new one that shares its stacks.
 - SkinsRestorer: `mixin/SkinsRestorerLoginMixin` sets `authenticatedProfile` at the head of
   `finishLoginAndWaitForClient`, inside SkinsRestorer's `@WrapMethod`. Warning switches (section `skinsrestorer`),
   `@Pseudo` string-target mixins with `require = 0`, checked against the 15.12.6 jar:
@@ -87,7 +90,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 `./gradlew build` runs `runGameTest` (`src/gametest`): `ChunkloadTests`, `StringDupeTests` (the README farm
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
-inventory edits), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
+inventory edits; random clicks keep item counts), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
 `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.

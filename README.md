@@ -274,8 +274,11 @@ Game clients only load skins from Mojang's texture server, so it was uploaded on
 chest. Both are live and editable, and need nothing on the client.
 
 Offline players work too: their items are read from their player file and every change is written back
-at once. Nothing else in the file changes. If they join while it is open, the view closes. Opening and
-using a view goes into the admin log.
+at once, together with your own, so a crash can't duplicate or lose what you moved. If their file can't be
+written, the change is undone. Nothing else in the file changes, and items the game can't read stay in it.
+
+The view closes when they join, leave, die or respawn. A dead player's inventory can't be opened. Opening
+and using a view goes into the admin log.
 
 ## Chunkload
 

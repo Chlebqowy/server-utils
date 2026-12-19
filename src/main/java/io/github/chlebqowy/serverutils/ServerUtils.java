@@ -56,6 +56,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {
+			InvSee.join(player);
 			PermEffects.apply(player);
 			PlayerData.deliverNotices(player);
 			Changelog.onJoin(player);

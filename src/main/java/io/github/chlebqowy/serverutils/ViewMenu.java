@@ -13,22 +13,27 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * A chest-style menu over another player's items, so the viewer needs no mod. Locked slots are filler and can't be
- * taken or filled. Runs {@code afterClick} after every click, so offline changes are saved at once.
+ * taken or filled. Every click goes through {@code clicks}, so offline changes are saved at once or undone.
  */
 final class ViewMenu extends AbstractContainerMenu {
 	private final Container view;
 	private final Set<Integer> locked;
 	private final BooleanSupplier valid;
-	private final Runnable afterClick;
+	private final Clicks clicks;
 	private final Runnable onClose;
 
+	/** Runs a click on the menu, with whatever has to happen before and after it. */
+	interface Clicks {
+		void run(ViewMenu menu, boolean throwsFromView, Runnable click);
+	}
+
 	ViewMenu(MenuType<?> type, int rows, int containerId, Inventory viewer, Container view, Set<Integer> locked,
-			 BooleanSupplier valid, Runnable afterClick, Runnable onClose) {
+			 BooleanSupplier valid, Clicks clicks, Runnable onClose) {
 		super(type, containerId);
 		this.view = view;
 		this.locked = locked;
 		this.valid = valid;
-		this.afterClick = afterClick;
+		this.clicks = clicks;
 		this.onClose = onClose;
 		for (int row = 0; row < rows; row++) {
 			for (int column = 0; column < 9; column++) {
@@ -78,8 +83,11 @@ final class ViewMenu extends AbstractContainerMenu {
 
 	@Override
 	public void clicked(int slotIndex, int buttonNum, ContainerInput input, Player player) {
-		super.clicked(slotIndex, buttonNum, input, player);
-		afterClick.run();
+		if (!stillValid(player)) {
+			return;
+		}
+		boolean throwsFromView = input == ContainerInput.THROW && slotIndex >= 0 && slotIndex < view.getContainerSize();
+		clicks.run(this, throwsFromView, () -> super.clicked(slotIndex, buttonNum, input, player));
 	}
 
 	@Override

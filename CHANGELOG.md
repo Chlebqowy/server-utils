@@ -3,6 +3,14 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.6.4 - 2026-12-19
+
+- `/invsee` and `/endersee` no longer duplicate or lose items when the player respawns or leaves the End while
+  the view is open, and a dead player's inventory can't be opened, since items put there would be gone
+- Offline players: your own items are saved together with theirs, so a crash can't duplicate or lose what you
+  moved. A change that can't be saved is undone, with a message
+- Offline players: items the game can't read (from a removed mod) and stacks over the usual limit are kept
+
 ## 1.6.3 - 2026-12-19
 
 - A chunkload's fake player now only counts for the chunks of that chunkload. Before, mobs, spawner blocks and
