@@ -3,6 +3,20 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 2.0.1 - 2026-12-20
+
+- `/dummy armor` with a custom item (`item[...]`) keeps only what protects the dummy and its look. Before, it could put
+  the dummy on everyone's locator bar, or make it big enough to push mobs and press plates some blocks away
+- Dispensers no longer put armor on a dummy nobody else can see, where it was lost. Dummies don't press
+  pressure plates or tripwires and don't push anything
+- A dead dummy keeps its armor and skin if you use `/dummy` before it is back, and it comes back even if
+  nobody was near or the server restarted in the meantime
+- Dummy armor never wears out; Thorns used to break it
+- The damage before armor is right for anvils on a dummy with a helmet, and armor that changes the maximum
+  health leaves the dummy at full health
+- `/dummy armor <head|chest|legs|feet> none` takes off one piece. Armor for another slot is refused; it did nothing
+- `/dummy skin` refuses names too long to be a player's, which disconnected you
+
 ## 2.0.0 - 2026-12-19
 
 - `/vanish`: you seem offline while you walk around unseen. Everyone is told that you left, and you are gone from the

@@ -287,6 +287,7 @@ The largest unit in the format takes everything above it, so no time goes missin
 /dummy armor mine                           a copy of the armor you wear, enchantments included
 /dummy armor none
 /dummy armor <head|chest|legs|feet> <item>  one piece, e.g. diamond_chestplate[enchantments={protection:4}]
+/dummy armor <head|chest|legs|feet> none    takes off one piece
 /dummy skin <dummy|mine|player>             the dummy skin, your skin or another player's
 /dummy reset                                back to full health
 /dummy remove
@@ -299,7 +300,8 @@ sack with stitched eyes, a target on its chest, straw hands and wooden post legs
 reduce damage exactly as they would for a player wearing them; the game's damage cooldown applies too.
 
 - **Only you see it.** Other players' clients are never told it exists: it doesn't render for them,
-  has no hitbox for them, doesn't stop them placing blocks, and their melee can't reach it.
+  has no hitbox for them, doesn't stop them placing blocks, and their melee can't reach it. It doesn't
+  push anything or press pressure plates, and dispensers don't put armor on it.
 - **Every hit** shows its exact damage to you, floating above it and on your action bar, with the
   damage before armor and the health left: `-6.25 (8 before armor)  13.75 / 20 HP`. Its health is
   also under its name.
@@ -310,8 +312,11 @@ reduce damage exactly as they would for a player wearing them; the game's damage
   total damage and damage per second. Then it comes back after `respawn-seconds`.
 - `/dummy skin mine` uses the skin players see on you, a SkinsRestorer skin included; `/dummy skin <player>`
   uses an online player's skin, or for other names whatever the game finds for that name.
-- Thorns on a dummy's armor does nothing to whoever hits it.
-- Dummies keep their armor and skin through restarts and respawns; nothing drops from them.
+- Thorns on a dummy's armor does nothing to whoever hits it, and its armor never wears out.
+- Of a custom item (`item[...]`) the dummy keeps enchantments, its look, and the attributes `armor`,
+  `armor_toughness`, `max_health` and `burning_time`.
+- Dummies keep their armor and skin through restarts and respawns; nothing drops from them. One that died while
+  nobody is near comes back once its chunk is loaded again.
 
 The dummy skin's materials were made with Z-Image and put together by `tools/dummy-skin/make_skin.py`.
 Game clients only load skins from Mojang's texture server, so it was uploaded once through

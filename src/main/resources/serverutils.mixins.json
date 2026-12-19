@@ -12,6 +12,7 @@
 		"DistanceManagerMixin",
 		"DummyDamageMixin",
 		"DummyProjectileMixin",
+		"DummyUnnoticedMixin",
 		"DummyVisibilityMixin",
 		"FixedPlayerDistanceChunkTrackerMixin",
 		"MinecraftServerMixin",

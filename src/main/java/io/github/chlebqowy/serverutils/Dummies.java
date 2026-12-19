@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,18 +26,23 @@ import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.item.ItemArgument;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.StringUtil;
+import net.minecraft.util.Unit;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Display;
@@ -47,6 +51,7 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.decoration.Mannequin;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
@@ -55,9 +60,10 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.AbstractWindCharge;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -82,11 +88,19 @@ public final class Dummies {
 	private static final Map<EquipmentSlot, String> PIECES = Map.of(
 		EquipmentSlot.HEAD, "helmet", EquipmentSlot.CHEST, "chestplate", EquipmentSlot.LEGS, "leggings", EquipmentSlot.FEET, "boots");
 
+	/** What a dummy's armor keeps of an item's components: what protects the wearer, and its look. */
+	private static final Set<DataComponentType<?>> KEPT_COMPONENTS = Set.of(
+		DataComponents.ENCHANTMENTS, DataComponents.ATTRIBUTE_MODIFIERS, DataComponents.EQUIPPABLE,
+		DataComponents.TRIM, DataComponents.DYED_COLOR, DataComponents.ITEM_MODEL, DataComponents.CUSTOM_MODEL_DATA,
+		DataComponents.ENCHANTMENT_GLINT_OVERRIDE, DataComponents.PROFILE, DataComponents.BANNER_PATTERNS, DataComponents.BASE_COLOR);
+	/** The attributes that change the damage taken. Others, like scale or the locator bar range, reach other players. */
+	private static final Set<Holder<Attribute>> KEPT_ATTRIBUTES = Set.of(
+		Attributes.ARMOR, Attributes.ARMOR_TOUGHNESS, Attributes.MAX_HEALTH, Attributes.BURNING_TIME);
+
 	/** Dummies in loaded chunks, by entity UUID. */
 	private static final Map<UUID, Dummy> LOADED = new HashMap<>();
 	/** Floating damage numbers, by entity UUID. */
 	private static final Map<UUID, DamageNumber> NUMBERS = new HashMap<>();
-	private static final List<Respawn> RESPAWNS = new ArrayList<>();
 	private static final List<PendingHit> PENDING_HITS = new ArrayList<>();
 
 	private static final class Dummy {
@@ -101,10 +115,13 @@ public final class Dummies {
 		float pendingDamage;
 		/** Projectiles that already hit it while flying through. */
 		final Set<UUID> projectiles = new HashSet<>();
+		/** To notice when armor changed it. */
+		float maxHealth;
 
 		Dummy(Mannequin entity, UUID owner) {
 			this.entity = entity;
 			this.owner = owner;
+			this.maxHealth = entity.getMaxHealth();
 		}
 	}
 
@@ -119,10 +136,6 @@ public final class Dummies {
 		}
 	}
 
-	private record Respawn(ResourceKey<Level> level, Vec3 pos, float yRot, UUID owner, Component name,
-						   Map<EquipmentSlot, ItemStack> armor, ResolvableProfile skin, long at) {
-	}
-
 	private Dummies() {
 	}
 
@@ -133,8 +146,10 @@ public final class Dummies {
 		for (String material : MATERIALS) {
 			armor.then(literal(material).executes(c -> setArmor(c.getSource(), material)));
 		}
-		SLOTS.forEach((name, slot) -> armor.then(literal(name).then(argument("item", ItemArgument.item(context))
-			.executes(c -> setPiece(c.getSource(), slot, ItemArgument.getItem(c, "item").createItemStack(1))))));
+		SLOTS.forEach((name, slot) -> armor.then(literal(name)
+			.then(literal("none").executes(c -> setPiece(c.getSource(), slot, ItemStack.EMPTY)))
+			.then(argument("item", ItemArgument.item(context))
+				.executes(c -> setPiece(c.getSource(), slot, ItemArgument.getItem(c, "item").createItemStack(1))))));
 		dispatcher.register(literal("dummy").requires(source -> ModCommands.allows(source, Config.DUMMY_COMMAND))
 			.executes(c -> spawn(c.getSource()))
 			.then(literal("remove").executes(c -> remove(c.getSource())))
@@ -153,7 +168,7 @@ public final class Dummies {
 		MutableComponent message = ModCommands.title("Target dummy, only you can see it");
 		ModCommands.helpLine(message, "dummy", "make one in front of you, replacing your old one");
 		ModCommands.helpLine(message, "dummy armor <material|mine|none>", "a full set, or a copy of what you wear");
-		ModCommands.helpLine(message, "dummy armor <head|chest|legs|feet> <item>", "one piece, enchantments allowed");
+		ModCommands.helpLine(message, "dummy armor <head|chest|legs|feet> <item|none>", "one piece, enchantments allowed");
 		ModCommands.helpLine(message, "dummy skin <dummy|mine|player>", "its look: the dummy skin, yours or a player's");
 		ModCommands.helpLine(message, "dummy reset", "back to full health");
 		ModCommands.helpLine(message, "dummy remove", "take it away");
@@ -166,9 +181,11 @@ public final class Dummies {
 	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
 		ServerPlayer player = source.getPlayerOrException();
 		Optional<Dummy> old = current(player.getUUID());
-		Map<EquipmentSlot, ItemStack> armor = old.map(Dummies::armorOf).orElseGet(Map::of);
-		ResolvableProfile skin = old.map(dummy -> dummy.entity.getProfile()).orElseGet(Dummies::dummySkin);
-		removeAll(player.getUUID());
+		// One that died and isn't back yet comes back now, dressed the same.
+		DummyRespawns.Respawn waiting = DummyRespawns.get(source.getServer()).of(player.getUUID());
+		Map<EquipmentSlot, ItemStack> armor = old.map(Dummies::armorOf).orElseGet(() -> waiting != null ? waiting.armor() : Map.of());
+		ResolvableProfile skin = old.map(dummy -> dummy.entity.getProfile()).orElseGet(() -> waiting != null ? waiting.skin() : dummySkin());
+		removeAll(source.getServer(), player.getUUID());
 		Vec3 ahead = Vec3.directionFromRotation(0, player.getYRot()).scale(2.5);
 		Mannequin dummy = create(player.level(), player.position().add(ahead), player.position(), player.getYRot() + 180,
 			player.getUUID(), Component.literal(player.getGameProfile().name() + "'s Dummy"), armor, skin);
@@ -182,7 +199,7 @@ public final class Dummies {
 
 	private static int remove(CommandSourceStack source) throws CommandSyntaxException {
 		ServerPlayer player = source.getPlayerOrException();
-		if (removeAll(player.getUUID()) == 0) {
+		if (removeAll(source.getServer(), player.getUUID()) == 0) {
 			throw ModCommands.error("You have no dummy here.");
 		}
 		source.sendSuccess(() -> Component.literal("Removed your dummy.").withStyle(ChatFormatting.GRAY), false);
@@ -201,11 +218,11 @@ public final class Dummies {
 		for (EquipmentSlot slot : PIECES.keySet()) {
 			ItemStack stack = switch (material) {
 				case "none" -> ItemStack.EMPTY;
-				case "mine" -> source.getPlayerOrException().getItemBySlot(slot).copy();
+				case "mine" -> source.getPlayerOrException().getItemBySlot(slot);
 				default -> BuiltInRegistries.ITEM.getOptional(Identifier.withDefaultNamespace(material + "_" + PIECES.get(slot)))
 					.map(Item::getDefaultInstance).orElse(ItemStack.EMPTY);
 			};
-			dummy.entity.setItemSlot(slot, stack);
+			dummy.entity.setItemSlot(slot, wearable(stack));
 		}
 		source.sendSuccess(() -> Component.literal(switch (material) {
 			case "none" -> "Took your dummy's armor off.";
@@ -217,10 +234,39 @@ public final class Dummies {
 
 	private static int setPiece(CommandSourceStack source, EquipmentSlot slot, ItemStack stack) throws CommandSyntaxException {
 		Dummy dummy = mine(source);
-		dummy.entity.setItemSlot(slot, stack);
+		// Vanilla would wear boots on the head, but without their armor. Things that can't be worn anywhere are just a hat.
+		Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+		if (equippable != null && equippable.slot() != slot) {
+			String right = SLOTS.entrySet().stream().filter(entry -> entry.getValue() == equippable.slot()).map(Map.Entry::getKey).findFirst().orElse(null);
+			// Without the item's name: turning a player-made one into text can take forever.
+			throw ModCommands.error("That item isn't worn on the " + slot.getName() + (right != null ? ". Use /dummy armor " + right + "." : "."));
+		}
+		dummy.entity.setItemSlot(slot, wearable(stack));
+		if (stack.isEmpty()) {
+			source.sendSuccess(() -> Component.literal("Took off your dummy's " + PIECES.get(slot) + ".").withStyle(ChatFormatting.GRAY), false);
+			return 1;
+		}
 		source.sendSuccess(() -> Component.literal("Your dummy wears ").withStyle(ChatFormatting.GRAY)
 			.append(stack.getDisplayName()).append(Component.literal(".").withStyle(ChatFormatting.GRAY)), false);
 		return 1;
+	}
+
+	/**
+	 * A copy for a dummy to wear. Any player can give any components with {@code /dummy armor head item[...]}, so only
+	 * {@link #KEPT_COMPONENTS} and {@link #KEPT_ATTRIBUTES} stay. It never wears out: a player would put on new armor.
+	 */
+	static ItemStack wearable(ItemStack stack) {
+		if (stack.isEmpty()) {
+			return ItemStack.EMPTY;
+		}
+		ItemStack worn = new ItemStack(stack.typeHolder(), 1, stack.getComponentsPatch().forget(type -> !KEPT_COMPONENTS.contains(type)));
+		ItemAttributeModifiers modifiers = worn.get(DataComponents.ATTRIBUTE_MODIFIERS);
+		if (modifiers != null) {
+			worn.set(DataComponents.ATTRIBUTE_MODIFIERS, new ItemAttributeModifiers(
+				modifiers.modifiers().stream().filter(entry -> KEPT_ATTRIBUTES.contains(entry.attribute())).toList()));
+		}
+		worn.set(DataComponents.UNBREAKABLE, Unit.INSTANCE);
+		return worn;
 	}
 
 	private static int setSkin(CommandSourceStack source, String which) throws CommandSyntaxException {
@@ -237,6 +283,10 @@ public final class Dummies {
 			described = "your skin";
 		} else {
 			ServerPlayer online = source.getServer().getPlayerList().getPlayerByName(which);
+			// Longer names can't be sent: they would disconnect the owner, and again whenever the dummy comes into view.
+			if (online == null && !StringUtil.isValidPlayerName(which)) {
+				throw ModCommands.error("That isn't a player name.");
+			}
 			// Offline players: the client looks the name up, as for player heads.
 			skin = online != null ? ResolvableProfile.createResolved(online.getGameProfile()) : ResolvableProfile.createUnresolved(which);
 			described = (online != null ? online.getGameProfile().name() : which) + "'s skin";
@@ -276,8 +326,9 @@ public final class Dummies {
 	}
 
 	private static Dummy mine(CommandSourceStack source) throws CommandSyntaxException {
-		return current(source.getPlayerOrException().getUUID())
-			.orElseThrow(() -> ModCommands.error("You have no dummy here. /dummy makes one."));
+		UUID owner = source.getPlayerOrException().getUUID();
+		return current(owner).orElseThrow(() -> ModCommands.error(DummyRespawns.get(source.getServer()).of(owner) != null
+			? "Your dummy died and isn't back yet. /dummy brings it to you now, with its armor." : "You have no dummy here. /dummy makes one."));
 	}
 
 	private static Optional<Dummy> current(UUID owner) {
@@ -293,8 +344,8 @@ public final class Dummies {
 	}
 
 	/** Removes the owner's loaded dummies and any waiting to come back. Unloaded ones go when their chunk loads. */
-	private static int removeAll(UUID owner) {
-		int removed = 0;
+	private static int removeAll(MinecraftServer server, UUID owner) {
+		int removed = DummyRespawns.get(server).remove(owner) ? 1 : 0;
 		for (Dummy dummy : List.copyOf(LOADED.values())) {
 			if (dummy.owner.equals(owner)) {
 				dummy.entity.discard();
@@ -302,7 +353,6 @@ public final class Dummies {
 				removed++;
 			}
 		}
-		RESPAWNS.removeIf(respawn -> respawn.owner().equals(owner));
 		return removed;
 	}
 
@@ -338,6 +388,10 @@ public final class Dummies {
 	/** What every dummy needs again after loading: fields that aren't saved. */
 	private static void setUp(Dummy dummy) {
 		dummy.entity.blocksBuilding = false;
+		for (EquipmentSlot slot : PIECES.keySet()) {
+			// Also cleans armor from before 2.0.1.
+			dummy.entity.setItemSlot(slot, wearable(dummy.entity.getItemBySlot(slot)));
+		}
 		describe(dummy);
 	}
 
@@ -392,11 +446,12 @@ public final class Dummies {
 	}
 
 	/** Start of {@code LivingEntity.actuallyHurt}: the damage before armor. */
-	public static void hurtStart(LivingEntity entity, float damage) {
+	public static void hurtStart(LivingEntity entity, DamageSource source, float damage) {
 		if (entity instanceof Mannequin) {
 			Dummy dummy = LOADED.get(entity.getUUID());
 			if (dummy != null) {
-				dummy.pendingBase = damage;
+				// Vanilla has already taken off the quarter that any helmet saves from anvils and the like.
+				dummy.pendingBase = source.is(DamageTypeTags.DAMAGES_HELMET) && entity.hasItemInSlot(EquipmentSlot.HEAD) ? damage / 0.75F : damage;
 				dummy.pendingDamage = 0;
 			}
 		}
@@ -523,7 +578,7 @@ public final class Dummies {
 		}
 		int seconds = Config.DUMMY_RESPAWN_SECONDS.get();
 		if (seconds > 0) {
-			RESPAWNS.add(new Respawn(level.dimension(), entity.position(), entity.getYRot(), dummy.owner,
+			DummyRespawns.get(server).put(new DummyRespawns.Respawn(level.dimension(), entity.position(), entity.getYRot(), dummy.owner,
 				entity.getCustomName() == null ? Component.literal("Dummy") : entity.getCustomName(), armorOf(dummy),
 				dummy.entity.getProfile(), level.getGameTime() + seconds * 20L));
 		}
@@ -535,6 +590,15 @@ public final class Dummies {
 		applyPendingHits();
 		int resetTicks = Config.DUMMY_RESET_SECONDS.get() * 20;
 		for (Dummy dummy : LOADED.values()) {
+			// Armor's attributes apply on the entity's own tick after it is put on.
+			if (dummy.maxHealth != dummy.entity.getMaxHealth() && dummy.entity.isAlive()) {
+				dummy.maxHealth = dummy.entity.getMaxHealth();
+				if (dummy.hits == 0) {
+					heal(dummy);
+				} else {
+					describe(dummy);
+				}
+			}
 			if (resetTicks > 0 && dummy.hits > 0 && dummy.entity.isAlive()
 				&& dummy.entity.level().getGameTime() - dummy.lastHit >= resetTicks) {
 				heal(dummy);
@@ -550,16 +614,15 @@ public final class Dummies {
 				display.setPos(display.getX(), display.getY() + 0.04, display.getZ());
 			}
 		}
-		for (Iterator<Respawn> it = RESPAWNS.iterator(); it.hasNext(); ) {
-			Respawn respawn = it.next();
+		DummyRespawns respawns = DummyRespawns.get(server);
+		for (DummyRespawns.Respawn respawn : respawns.all()) {
 			ServerLevel level = server.getLevel(respawn.level());
 			if (level == null) {
-				it.remove();
-			} else if (level.getGameTime() >= respawn.at()) {
-				it.remove();
-				if (current(respawn.owner()).isEmpty() && level.isLoaded(net.minecraft.core.BlockPos.containing(respawn.pos()))) {
-					create(level, respawn.pos(), respawn.pos(), respawn.yRot(), respawn.owner(), respawn.name(), respawn.armor(), respawn.skin());
-				}
+				respawns.remove(respawn.owner());
+			} else if (level.getGameTime() >= respawn.at() && level.isLoaded(net.minecraft.core.BlockPos.containing(respawn.pos()))) {
+				// Until its chunk is loaded it keeps waiting.
+				respawns.remove(respawn.owner());
+				create(level, respawn.pos(), respawn.pos(), respawn.yRot(), respawn.owner(), respawn.name(), respawn.armor(), respawn.skin());
 			}
 		}
 	}
@@ -625,8 +688,8 @@ public final class Dummies {
 			return;
 		}
 		UUID owner = ownerFromTags(entity);
-		// /dummy made a new one while this one was unloaded.
-		if (current(owner).isPresent()) {
+		// /dummy made a new one while this one was unloaded; that one may be dead and waiting to come back.
+		if (current(owner).isPresent() || DummyRespawns.get(level.getServer()).of(owner) != null) {
 			entity.discard();
 			return;
 		}
@@ -649,7 +712,6 @@ public final class Dummies {
 	static void clear() {
 		LOADED.clear();
 		NUMBERS.clear();
-		RESPAWNS.clear();
 		PENDING_HITS.clear();
 	}
 }

@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class DummyDamageMixin {
 	@Inject(method = "actuallyHurt", at = @At("HEAD"))
 	private void serverutils$dummyHitStart(ServerLevel level, DamageSource source, float damage, CallbackInfo ci) {
-		Dummies.hurtStart((LivingEntity) (Object) this, damage);
+		Dummies.hurtStart((LivingEntity) (Object) this, source, damage);
 	}
 
 	@WrapOperation(method = "actuallyHurt",
