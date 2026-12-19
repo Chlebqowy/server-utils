@@ -197,12 +197,18 @@ gliding. Water, pistons and other players can still push them.
 /playtime no-afk [player]         without AFK time
 /playtime days [player]           today, yesterday and the days before
 /playtime days no-afk [player]    the same without AFK time
+/playtime list [page]             everyone, most played first
+/playtime list no-afk [page]      the same without AFK time
 ```
 
 Without a name it is your own. Others can be online or offline. The total is the game's own play time
 statistic, so it includes everything from before the mod. The game doesn't record AFK time or days, so both
 are counted from 1.6.0 on. Time is AFK while a player has the `[AFK]` tag; the idle minutes before
 the tag appears count as played. Days start at midnight in the server's time zone.
+
+The list has everyone with a statistics file in the world, 10 per page. Click a name for that player. Players who
+haven't joined since 1.6.0 was installed, nor in the last month, only count in the sum: the server has forgotten
+their names.
 
 Every form takes a format as its last argument, written like the one of the Linux `date` command:
 

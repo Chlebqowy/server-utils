@@ -58,6 +58,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 - Playtime: `Playtime` (command + SavedData `data/serverutils/playtime.dat`: per UUID the name and, per server-local day,
   ticks and the AFK ticks among them, added every tick after `Afk.tick`). The total is vanilla's `PLAY_TIME` statistic
   (offline: `ServerStatsCounter` on the stats file), so it can be larger than the days together.
+  `list` reads every stats file once and again only when its modification time changes (`fileTotals`, not saved).
   `format` writes durations like `date +FORMAT`. The optional format is a greedy string beside and after the player
   argument; the player argument must be registered first, since Brigadier gives text that fits both to the first.
 - Target dummies: `Dummies` (command, state of loaded dummies by entity UUID, damage numbers, respawns). Dummies are

@@ -111,6 +111,39 @@ public class PlaytimeTests {
 		}
 	}
 
+	/** The longest playtime in the test world, so it leads the list. Many players of earlier runs follow. */
+	@GameTest(maxTicks = 100)
+	public void listOfEveryone(GameTestHelper h) {
+		MinecraftServer server = h.getLevel().getServer();
+		ServerPlayer player = AfkInvSeeTests.mockPlayer(h, "ptList");
+		User viewer = new User(h, "playtimeLister", PermissionLevel.ALL);
+		h.startSequence()
+			.thenExecute(() -> {
+				player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), 20_000 * HOUR);
+				viewer.run("playtime list");
+				String list = viewer.lastReply();
+				h.assertTrue(list.startsWith("Everyone's playtime") && list.contains("\n1. ptList: 833d 8h 0m")
+					&& list.contains(" together: ") && list.contains("[Without AFK]"), "online player leads: " + list);
+				viewer.run("playtime list +%H:%M");
+				h.assertTrue(viewer.lastReply().contains("\n1. ptList: 20000:00"), "format: " + viewer.lastReply());
+				viewer.run("playtime list no-afk 1 +%-H hours");
+				h.assertTrue(viewer.lastReply().startsWith("Everyone's playtime without AFK")
+					&& viewer.lastReply().contains("\n1. ptList: 20000 hours\n"), "page and format: " + viewer.lastReply());
+				viewer.fail(h, "playtime list 100000", "only");
+				viewer.fail(h, "playtime list 0", "");
+				player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), 20_001 * HOUR);
+				server.getPlayerList().remove(player);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				for (int i = 0; i < 2; i++) {
+					viewer.run("playtime list +%H");
+					h.assertTrue(viewer.lastReply().contains("\n1. ptList: 20001"), "offline, from the file: " + viewer.lastReply());
+				}
+			})
+			.thenSucceed();
+	}
+
 	private static void checkTotals(GameTestHelper h, User viewer, String name) {
 		viewer.run("playtime " + name);
 		String total = viewer.lastReply();

@@ -3,6 +3,11 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.6.2 - 2026-12-19
+
+- `/playtime list [page]`: everyone's playtime, most first, offline players included. `/playtime list no-afk`
+  leaves AFK time out, and a format can go last
+
 ## 1.6.1 - 2026-12-19
 
 - `/playtime` commands take a format last, like the Linux `date` command: `/playtime Alex +%H:%M`.
