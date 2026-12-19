@@ -25,7 +25,6 @@ import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /** Keeps the chunk tickets and fake players of the running server in line with the saved chunkloads. Server thread only. */
@@ -239,12 +238,14 @@ public final class ChunkloadManager {
 		needsRefresh = false;
 		for (ServerLevel level : server.getAllLevels()) {
 			LongSet wanted = new LongOpenHashSet();
-			List<Vec3> fakePlayers = new ArrayList<>();
+			List<FakePlayers.Spot> fakePlayers = new ArrayList<>();
 			for (Chunkload chunkload : all()) {
 				if (chunkload.dimension() == level.dimension() && chunkload.isActive()) {
-					chunkload.chunks().forEach(pos -> wanted.add(pos.pack()));
+					LongSet chunks = new LongOpenHashSet();
+					chunkload.chunks().forEach(pos -> chunks.add(pos.pack()));
+					wanted.addAll(chunks);
 					if (Config.FAKE_PLAYERS.get()) {
-						chunkload.fakePlayer().ifPresent(fakePlayers::add);
+						chunkload.fakePlayer().ifPresent(position -> fakePlayers.add(new FakePlayers.Spot(position, chunks)));
 					}
 				}
 			}

@@ -3,6 +3,12 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.6.3 - 2026-12-19
+
+- A chunkload's fake player now only counts for the chunks of that chunkload. Before, mobs, spawner blocks and
+  Nether portals in any loaded chunk up to 128 blocks away noticed it too. A farm that spans several
+  chunkloads needs them merged, or a fake player for each
+
 ## 1.6.2 - 2026-12-19
 
 - `/playtime list [page]`: everyone's playtime, most first, offline players included. `/playtime list no-afk`

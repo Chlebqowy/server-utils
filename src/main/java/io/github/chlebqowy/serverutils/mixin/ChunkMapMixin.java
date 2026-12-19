@@ -24,10 +24,24 @@ abstract class ChunkMapMixin {
 		throw new AssertionError();
 	}
 
-	/** Chunks within 128 blocks of a fake player take part in natural spawning. */
+	@Shadow
+	private boolean anyPlayerCloseEnoughForSpawningInternal(ChunkPos pos) {
+		throw new AssertionError();
+	}
+
+	/**
+	 * Vanilla answers from the spawn tracker when it can, which knows fake players by distance only. Portals ask here,
+	 * so chunks outside the fake player's chunkload need the exact check.
+	 */
+	@ModifyReturnValue(method = "anyPlayerCloseEnoughForSpawning", at = @At("RETURN"))
+	private boolean serverutils$onlyOwnChunks(boolean playerClose, ChunkPos pos) {
+		return playerClose && (FakePlayers.in(level).isEmpty() || anyPlayerCloseEnoughForSpawningInternal(pos));
+	}
+
+	/** Chunks of a chunkload within 128 blocks of its fake player take part in natural spawning. */
 	@ModifyReturnValue(method = "anyPlayerCloseEnoughForSpawningInternal", at = @At("RETURN"))
 	private boolean serverutils$orFakePlayerClose(boolean playerClose, ChunkPos pos) {
-		return playerClose || FakePlayers.in(level).stream().anyMatch(marker -> playerIsCloseEnoughForSpawning(marker, pos));
+		return playerClose || FakePlayers.covering(level, pos).anyMatch(marker -> playerIsCloseEnoughForSpawning(marker, pos));
 	}
 
 	/** This list is only used for the per-player mob caps, so fake players get their own cap like real ones. */
@@ -37,7 +51,7 @@ abstract class ChunkMapMixin {
 			return players;
 		}
 		ImmutableList.Builder<ServerPlayer> all = ImmutableList.<ServerPlayer>builder().addAll(players);
-		FakePlayers.in(level).stream().filter(marker -> playerIsCloseEnoughForSpawning(marker, pos)).forEach(all::add);
+		FakePlayers.covering(level, pos).filter(marker -> playerIsCloseEnoughForSpawning(marker, pos)).forEach(all::add);
 		return all.build();
 	}
 }

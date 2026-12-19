@@ -36,6 +36,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   warning on add and the info/status text. Player chunk counts are distinct chunks. `Owner` + `resolveOwner`
   (online, saved owner, name cache) back the admin commands `add ... for <player>`, `list <player>`,
   `usage <player>|server`, `removeall [player] [confirm]` and `limit <player> [n|reset]`; `tellOwner` logs and notifies.
+  A fake player only counts for its own chunkload's chunks: ask `FakePlayers.covering`/`nearest`, not `in`. The
+  spawn tracker in `DistanceManager` knows it by distance only (it feeds the mob cap), so `ChunkMapMixin` rechecks.
   `FarmLoad` counts mobs, items, block entities and redstone blocks per `Block` (section palettes, loaded chunks only).
 - String dupe: `mixin/TripWireHookBlockMixin` wraps the 4th `BlockState.is` in
   `TripWireHookBlock.calculateState`; `StringDupeLog` is the rate-limited console log. Recheck `ordinal`

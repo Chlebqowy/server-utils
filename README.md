@@ -333,9 +333,10 @@ Merging requires the same owner, dimension and pause state, with at most 256 chu
 ### Fake player
 
 Without one, redstone, crops and hoppers run, but mobs don't spawn and soon stop wandering, as in
-vanilla when nobody is near. With one, the game treats the position as if a player were AFK there:
+vanilla when nobody is near. With one, the game treats the position as if a player were AFK there, but
+**only for the chunks of that chunkload**. Chunks around it, and other chunkloads, don't notice it:
 
-- Mobs spawn more than 24 and up to 128 blocks away, but only in chunks that are loaded.
+- Mobs spawn more than 24 and up to 128 blocks away. In the Overworld, lit Nether portals spawn zombified piglins.
 - Mobs within 32 blocks keep moving and don't despawn. Beyond 128 blocks they despawn.
 - It gets its own mob cap, like a real player. Spawner blocks within 16 blocks run.
 

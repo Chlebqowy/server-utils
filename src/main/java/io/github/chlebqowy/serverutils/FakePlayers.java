@@ -7,6 +7,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
@@ -17,7 +18,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The fake players of active chunkloads. They are never added to a world or player list: the mixins only show
- * them to natural spawning, mob caps, despawning and spawner blocks. Server thread only.
+ * them to natural spawning, mob caps, despawning and spawner blocks, and only for the chunks of their own
+ * chunkload. Server thread only.
  */
 public final class FakePlayers {
 	private static final Map<ServerLevel, List<Marker>> BY_LEVEL = new IdentityHashMap<>();
@@ -29,15 +31,24 @@ public final class FakePlayers {
 		return BY_LEVEL.getOrDefault(level, List.of());
 	}
 
-	static void set(ServerLevel level, List<Vec3> positions) {
-		if (in(level).stream().map(Marker::position).toList().equals(positions)) {
+	/** The fake players whose chunkload has this chunk. */
+	public static Stream<Marker> covering(ServerLevel level, ChunkPos chunk) {
+		return covering(level, chunk.pack());
+	}
+
+	private static Stream<Marker> covering(ServerLevel level, long chunk) {
+		return in(level).stream().filter(marker -> marker.spot.chunks().contains(chunk));
+	}
+
+	static void set(ServerLevel level, List<Spot> spots) {
+		if (in(level).stream().map(marker -> marker.spot).toList().equals(spots)) {
 			return;
 		}
 
-		BY_LEVEL.put(level, positions.stream().map(position -> new Marker(level, position)).toList());
+		BY_LEVEL.put(level, spots.stream().map(spot -> new Marker(level, spot)).toList());
 		LongSet chunks = new LongOpenHashSet();
-		for (Vec3 position : positions) {
-			chunks.add(ChunkPos.pack(SectionPos.blockToSectionCoord(position.x), SectionPos.blockToSectionCoord(position.z)));
+		for (Spot spot : spots) {
+			chunks.add(chunkAt(spot.position().x, spot.position().z));
 		}
 		((SpawnSources) level.getChunkSource().chunkMap.getDistanceManager()).serverutils$setFakePlayerChunks(chunks);
 	}
@@ -46,11 +57,21 @@ public final class FakePlayers {
 		BY_LEVEL.clear();
 	}
 
-	/** The fake player nearest to the position if it is nearer than {@code realPlayer}, else {@code realPlayer}. */
+	private static long chunkAt(double x, double z) {
+		return ChunkPos.pack(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
+	}
+
+	/**
+	 * The nearest fake player that covers the position's chunk if it is nearer than {@code realPlayer}, else
+	 * {@code realPlayer}.
+	 */
 	public static @Nullable Player nearest(ServerLevel level, double x, double y, double z, @Nullable Player realPlayer) {
+		if (in(level).isEmpty()) {
+			return realPlayer;
+		}
 		Player nearest = realPlayer;
 		double best = realPlayer == null ? Double.MAX_VALUE : realPlayer.distanceToSqr(x, y, z);
-		for (Marker marker : in(level)) {
+		for (Marker marker : covering(level, chunkAt(x, z)).toList()) {
 			double distance = marker.distanceToSqr(x, y, z);
 			if (distance < best) {
 				best = distance;
@@ -65,14 +86,21 @@ public final class FakePlayers {
 		void serverutils$setFakePlayerChunks(LongSet chunks);
 	}
 
+	/** Where a fake player stands, and the chunks of its chunkload, the only ones it counts for. */
+	record Spot(Vec3 position, LongSet chunks) {
+	}
+
 	/** A player object that only serves as a position, because the spawning code works with players. */
 	public static final class Marker extends FakePlayer {
 		// Shared by all markers, so the server caches at most one set of (empty) stats and advancements for them.
 		private static final GameProfile PROFILE = new GameProfile(UUID.fromString("5b0f5c1e-3c0b-4d43-9d5c-6c1f2f0a7e11"), "[Chunkload]");
 
-		private Marker(ServerLevel level, Vec3 position) {
+		private final Spot spot;
+
+		private Marker(ServerLevel level, Spot spot) {
 			super(level, PROFILE);
-			setPosRaw(position.x, position.y, position.z);
+			this.spot = spot;
+			setPosRaw(spot.position().x, spot.position().y, spot.position().z);
 		}
 
 		@Override

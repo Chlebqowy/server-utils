@@ -461,7 +461,7 @@ public final class ChunkloadCommand {
 		helpLine(message, "rename <name> <new name>", "Names with spaces need \"quotes\"");
 		helpLine(message, "pause|resume|remove <name>", "Stop, continue or delete");
 		helpLine(message, isAdmin(c.getSource()) ? "removeall [player]" : "removeall", "Delete all chunkloads of a player, after confirming");
-		helpLine(message, "fakeplayer <name> set [x y z]", "Let mobs spawn and move as if a player stood there, or where you are now");
+		helpLine(message, "fakeplayer <name> set [x y z]", "Let mobs in this chunkload spawn and move as if a player stood there, or where you are now");
 		helpLine(message, "chest <name> set [x y z]", "One chest per chunkload. Replaces the previous chest");
 		helpLine(message, "chest <name> remove", "Remove the chest condition without breaking the chest");
 		if (isAdmin(c.getSource())) {

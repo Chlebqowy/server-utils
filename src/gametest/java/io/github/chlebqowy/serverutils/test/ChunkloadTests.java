@@ -580,6 +580,45 @@ public class ChunkloadTests {
 			.thenSucceed();
 	}
 
+	@GameTest(maxTicks = 1000)
+	public void fakePlayerOnlyCountsForItsChunkload(GameTestHelper h) {
+		User admin = admin(h, "scopeAdmin");
+		Mob[] cows = new Mob[2];
+		AABB[] room = new AABB[1];
+		h.startSequence()
+			.thenExecute(() -> {
+				admin.run("chunkload add scope 44800 0"); // Chunk 2800
+				admin.run("chunkload add scopeother 44832 0"); // Chunk 2802
+			})
+			.thenWaitUntil(() -> await(h, ticking(h, 2800) && ticking(h, 2802), "should tick"))
+			.thenExecute(() -> {
+				buildDarkRoom(h, 2800);
+				room[0] = buildDarkRoom(h, 2802);
+				cows[0] = EntityTypes.COW.spawn(h.getLevel(), new BlockPos(44808, 11, 8), EntitySpawnReason.COMMAND);
+				cows[1] = EntityTypes.COW.spawn(h.getLevel(), new BlockPos(44836, 11, 8), EntitySpawnReason.COMMAND);
+				BlockPos pos = new BlockPos(44840, 11, 8);
+				h.getLevel().setBlockAndUpdate(pos, Blocks.SPAWNER.defaultBlockState());
+				((SpawnerBlockEntity) h.getLevel().getBlockEntity(pos)).setEntityId(EntityTypes.ZOMBIE, h.getLevel().getRandom());
+				// Between the two, and nearer to the other one.
+				admin.run("chunkload fakeplayer scope set 44831 11 8");
+			})
+			.thenIdle(200)
+			.thenExecute(() -> {
+				h.assertTrue(h.getLevel().anyPlayerCloseEnoughForSpawning(new BlockPos(44808, 11, 8)), "portals run in its chunkload");
+				h.assertTrue(!h.getLevel().anyPlayerCloseEnoughForSpawning(new BlockPos(44840, 11, 8)), "portals don't run outside");
+				h.assertTrue(cows[0].getNoActionTime() <= 1, "active in its chunkload, got " + cows[0].getNoActionTime());
+				h.assertTrue(cows[1].getNoActionTime() >= 150, "idle outside, got " + cows[1].getNoActionTime());
+				h.assertTrue(monsters(h, room[0]) == 0, "spawner outside idles");
+				admin.run("chunkload merge scope scopeother");
+			})
+			.thenWaitUntil(() -> h.assertTrue(monsters(h, room[0]) > 0, "merged chunks count at once"))
+			.thenExecute(() -> {
+				h.assertTrue(h.getLevel().anyPlayerCloseEnoughForSpawning(new BlockPos(44840, 11, 8)), "portals run in merged chunks");
+				admin.run("chunkload remove scope");
+			})
+			.thenSucceed();
+	}
+
 	/** There are no players, so without the mod the server would pause after a second and this test would hang. */
 	@GameTest(maxTicks = 200)
 	public void emptyServerStaysAwake(GameTestHelper h) {
