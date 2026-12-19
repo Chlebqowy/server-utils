@@ -31,6 +31,7 @@ public final class Config {
 		NAME_COLORS("name-colors", "What players may put in /namecolor, /prefix and /suffix"),
 		PERM_EFFECT("perm-effect", "Effects that admins give with /perm-effect and that last through death"),
 		AFK("afk", "Players who don't move or do anything for a while"),
+		PLAYTIME("playtime", "How long players have played, from /playtime"),
 		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
@@ -60,6 +61,7 @@ public final class Config {
 	public static final Option<Access> SUFFIX_COMMAND = access("suffix", Access.ALL);
 	public static final Option<Access> PERM_EFFECT_COMMAND = access("perm-effect", Access.ADMIN);
 	public static final Option<Access> AFK_COMMAND = access("afk", Access.ALL);
+	public static final Option<Access> PLAYTIME_COMMAND = access("playtime", Access.ALL);
 	public static final Option<Access> INVSEE_COMMAND = access("invsee", Access.ADMIN);
 	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
 	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
@@ -134,6 +136,9 @@ public final class Config {
 		"Mobs don't notice AFK players, and stop chasing them. Turn it off for farms where mobs must chase an AFK player.");
 	public static final Option<Boolean> AFK_NO_GRAVITY = bool(Section.AFK, "no-gravity", true,
 		"AFK players don't fall, even when the block under them goes away.");
+
+	public static final Option<Integer> PLAYTIME_DAYS_SHOWN = integer(Section.PLAYTIME, "days-shown", 7, 1, 60,
+		"How many days /playtime days lists, today included. Older days are kept.");
 
 	public static final Option<Boolean> SR_HIDE_LAUNCHER_WARNING = bool(Section.SKINSRESTORER, "hide-launcher-warning", true,
 		"Don't show offline-mode players SkinsRestorer's warning about third-party launchers (TLauncher, SKLauncher).");

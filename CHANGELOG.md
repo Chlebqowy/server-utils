@@ -3,6 +3,14 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.6.0 - 2026-12-19
+
+- `/playtime [player]`: how long you or anyone else has played, online or offline, with the AFK part
+- `/playtime no-afk [player]` leaves AFK time out
+- `/playtime days [player]` splits it into days, `/playtime days no-afk [player]` without AFK time
+- The total includes everything from before this update; AFK time and days are counted from now on
+- New options `commands playtime` and `playtime days-shown`
+
 ## 1.5.1 - 2026-12-19
 
 - AFK players are safe: no damage or harmful effects, mobs ignore them and they don't fall

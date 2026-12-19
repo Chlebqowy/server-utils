@@ -28,6 +28,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			NameColors.register(dispatcher, context);
 			PermEffectCommand.register(dispatcher, context);
 			Afk.register(dispatcher);
+			Playtime.register(dispatcher);
 			InvSee.register(dispatcher);
 			Dummies.register(dispatcher, context);
 		});
@@ -50,6 +51,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			StringDupeLog.tick();
 			PermEffects.tick(server);
 			Afk.tick(server);
+			Playtime.tick(server);
 			Dummies.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));

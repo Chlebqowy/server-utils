@@ -19,6 +19,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/namecolor`, `/prefix`, `/suffix` | all | Your name color and the text before and after your name |
 | `/perm-effect ...` | admin | Effects that last forever, even through death |
 | `/afk` | all | Mark yourself AFK until you do something |
+| `/playtime ...` | all | How long you or others have played, in total or per day, with or without AFK time |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
@@ -78,6 +79,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `suffix` | `all` |
 | `perm-effect` | `admin` |
 | `afk` | `all` |
+| `playtime` | `all` |
 | `invsee` | `admin` |
 | `endersee` | `admin` |
 | `dummy` | `all` |
@@ -143,6 +145,12 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `hidden-from-mobs` | `true` | Mobs ignore them. Turn it off for farms where mobs must chase an AFK player |
 | `no-gravity` | `true` | They don't fall, even when the block under them goes away |
 
+### `playtime`
+
+| Option | Default | |
+| --- | --- | --- |
+| `days-shown` | `7` | How many days `/playtime days` lists, today included. Older days are kept |
+
 ### `dummy`
 
 | Option | Default | |
@@ -181,6 +189,20 @@ AFK players are also safe: nothing hurts them, mobs ignore them and they don't f
 `protection-seconds` to start, so it is no way out of a fight; after standing around it starts at once.
 It ends the moment they do something, so whoever is in the air then falls. Nobody is protected while
 gliding. Water, pistons and other players can still push them.
+
+## Playtime
+
+```
+/playtime [player]                total, and how much of it was AFK
+/playtime no-afk [player]         without AFK time
+/playtime days [player]           today, yesterday and the days before
+/playtime days no-afk [player]    the same without AFK time
+```
+
+Without a name it is your own. Others can be online or offline. The total is the game's own play time
+statistic, so it includes everything from before the mod. The game doesn't record AFK time or days, so both
+are counted from 1.6.0 on. Time is AFK while a player has the `[AFK]` tag; the idle minutes before
+the tag appears count as played. Days start at midnight in the server's time zone.
 
 ## Target dummy
 

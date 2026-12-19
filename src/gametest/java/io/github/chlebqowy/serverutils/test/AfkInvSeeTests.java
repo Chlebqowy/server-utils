@@ -3,6 +3,7 @@ package io.github.chlebqowy.serverutils.test;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.chlebqowy.serverutils.Afk;
 import io.github.chlebqowy.serverutils.Config;
+import io.github.chlebqowy.serverutils.Playtime;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Field;
@@ -198,10 +199,12 @@ public class AfkInvSeeTests {
 		ServerPlayer admin = mockPlayer(h, "afkAdmin");
 		MinecraftServer server = h.getLevel().getServer();
 		NameAndId adminId = admin.nameAndId();
+		long[] afkTicks = new long[1];
 		GameTestSequence sequence = h.startSequence();
 		sequence
 			.thenExecute(() -> {
 				h.assertTrue(player.getTabListDisplayName() == null, "no tag while active");
+				afkTicks[0] = Playtime.get(server).afkTicks(player.getUUID());
 				run(player, PermissionLevel.ALL, "afk");
 				h.assertTrue(Afk.isAfk(player), "/afk marks you");
 				Component tab = player.getTabListDisplayName();
@@ -214,11 +217,15 @@ public class AfkInvSeeTests {
 			.thenIdle(25)
 			.thenExecute(() -> {
 				h.assertTrue(Afk.isAfk(player), "still AFK without activity");
+				long counted = Playtime.get(server).afkTicks(player.getUUID()) - afkTicks[0];
+				h.assertTrue(counted >= 20 && counted <= 30, "AFK ticks are counted: " + counted);
 				player.resetLastActionTime();
 			})
 			.thenIdle(25)
 			.thenExecute(() -> {
 				h.assertTrue(!Afk.isAfk(player) && player.getTabListDisplayName() == null, "any action brings you back");
+				long counted = Playtime.get(server).afkTicks(player.getUUID()) - afkTicks[0];
+				h.assertTrue(counted <= 30, "active ticks aren't AFK ticks: " + counted);
 				idleFor(player, (Config.AFK_MINUTES.get() - 1) * 60_000L);
 			})
 			.thenIdle(25)

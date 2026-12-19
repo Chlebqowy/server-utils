@@ -1,0 +1,80 @@
+package io.github.chlebqowy.serverutils.test;
+
+import io.github.chlebqowy.serverutils.Playtime;
+import io.github.chlebqowy.serverutils.test.ChunkloadTests.User;
+import java.time.LocalDate;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.stats.Stats;
+
+/** /playtime: totals from the vanilla statistic, AFK time and days, for online and offline players. */
+public class PlaytimeTests {
+	private static final int MINUTE = 20 * 60;
+	private static final int HOUR = 60 * MINUTE;
+
+	@GameTest
+	public void durations(GameTestHelper h) {
+		h.assertValueEqual(Playtime.duration(0), "0s", "nothing");
+		h.assertValueEqual(Playtime.duration(MINUTE - 1), "59s", "below a minute");
+		h.assertValueEqual(Playtime.duration(MINUTE), "1m", "a minute");
+		h.assertValueEqual(Playtime.duration(3 * HOUR), "3h 0m", "hours");
+		h.assertValueEqual(Playtime.duration(53L * HOUR + 3 * MINUTE), "2d 5h 3m", "days");
+		h.succeed();
+	}
+
+	@GameTest(maxTicks = 100)
+	public void totalsAndDays(GameTestHelper h) {
+		MinecraftServer server = h.getLevel().getServer();
+		// Counts are kept between runs, so every run needs a player nobody has counted yet.
+		String name = "pt" + System.currentTimeMillis() % 1_000_000_000;
+		ServerPlayer player = AfkInvSeeTests.mockPlayer(h, name);
+		NameAndId id = player.nameAndId();
+		User viewer = new User(h, "playtimeViewer", PermissionLevel.ALL);
+		LocalDate today = LocalDate.now();
+		h.startSequence()
+			.thenExecute(() -> {
+				Playtime data = Playtime.get(server);
+				data.add(id, today, 2 * HOUR, HOUR / 2);
+				data.add(id, today.minusDays(1), 3 * HOUR, 0);
+				data.add(id, today.minusDays(3), HOUR, HOUR);
+				player.getStats().setValue(player, Stats.CUSTOM.get(Stats.PLAY_TIME), 50 * HOUR + 30 * MINUTE);
+
+				AfkInvSeeTests.run(player, PermissionLevel.ALL, "playtime");
+				AfkInvSeeTests.run(player, PermissionLevel.ALL, "playtime days no-afk");
+				checkTotals(h, viewer, name);
+
+				viewer.run("playtime days " + name);
+				String days = viewer.lastReply();
+				h.assertTrue(days.contains("\nToday: 2h 0m (30m AFK)\nYesterday: 3h 0m\n") && days.contains(": -\n")
+					&& days.contains(": 1h 0m (1h 0m AFK)\nSince ") && days.contains(": 6h 0m\n"), "days, newest first: " + days);
+				viewer.run("playtime days no-afk " + name);
+				days = viewer.lastReply();
+				h.assertTrue(days.contains("\nToday: 1h 30m\nYesterday: 3h 0m\n") && days.contains(": 4h 30m\n"), "days without AFK: " + days);
+
+				Playtime.get(server).add(id, today.minusDays(30), HOUR, 0);
+				viewer.run("playtime days " + name);
+				h.assertTrue(viewer.lastReply().contains("\nLast 7 days: 6h 0m\n"), "only the last days: " + viewer.lastReply());
+				server.getPlayerList().remove(player);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				checkTotals(h, viewer, name.toUpperCase(java.util.Locale.ROOT));
+				viewer.run("playtime days " + name);
+				viewer.fail(h, "playtime neverPlayedHere1", "");
+			})
+			.thenSucceed();
+	}
+
+	private static void checkTotals(GameTestHelper h, User viewer, String name) {
+		viewer.run("playtime " + name);
+		String total = viewer.lastReply();
+		h.assertTrue(total.contains("'s playtime: 2d 2h 30m\n2d 1h 0m without AFK, 1h 30m AFK\nAFK time is only counted since "), "total: " + total);
+		viewer.run("playtime no-afk " + name);
+		total = viewer.lastReply();
+		h.assertTrue(total.contains("'s playtime without AFK: 2d 1h 0m\n2d 2h 30m with 1h 30m AFK\n"), "without AFK: " + total);
+	}
+}
