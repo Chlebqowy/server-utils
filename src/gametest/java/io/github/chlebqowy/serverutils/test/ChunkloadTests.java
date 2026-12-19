@@ -32,6 +32,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -619,32 +620,45 @@ public class ChunkloadTests {
 			.thenSucceed();
 	}
 
-	/** Left behind mobs count for the mob cap of the whole dimension, so enough of them would stop every farm. */
+	/**
+	 * Left behind mobs count for the mob cap of the whole dimension, so enough of them would stop every farm.
+	 * In the End, because any player online in the dimension, like those of other tests, makes them despawn too.
+	 */
 	@GameTest(maxTicks = 1000)
 	public void strayMobsDespawn(GameTestHelper h) {
-		User admin = admin(h, "strayAdmin");
-		Mob[] mobs = new Mob[3];
+		ServerLevel end = h.getLevel().getServer().getLevel(Level.END);
+		UUID owner = UUID.nameUUIDFromBytes("strayOwner".getBytes());
+		Chunkload farm = new Chunkload("strayfarm", owner, "strayOwner", Level.END, List.of(new ChunkPos(0, 0)), false,
+			Optional.of(new Vec3(8, 150, 8)), Optional.empty());
+		Chunkload other = new Chunkload("strayother", owner, "strayOwner", Level.END, List.of(new ChunkPos(20, 0), new ChunkPos(1, 0)), false,
+			Optional.empty(), Optional.empty());
+		Mob[] mobs = new Mob[4];
 		h.startSequence()
 			.thenExecute(() -> {
-				admin.run("chunkload add strayfarm 46400 0"); // Chunk 2900
-				admin.run("chunkload add strayother 46720 0"); // Chunk 2920, 320 blocks away
-				admin.run("chunkload fakeplayer strayfarm set 46408 11 8");
+				admin(h, "strayAdmin"); // Cleans up first
+				ChunkloadManager.get().put(farm);
+				ChunkloadManager.get().put(other);
 			})
-			.thenWaitUntil(() -> await(h, ticking(h, 2900) && ticking(h, 2920), "should tick"))
+			.thenWaitUntil(() -> await(h, end.isPositionEntityTicking(new BlockPos(8, 0, 8)) && end.isPositionEntityTicking(new BlockPos(328, 0, 8))
+				&& end.isPositionEntityTicking(new BlockPos(24, 0, 8)), "should tick"))
 			.thenExecute(() -> {
-				buildDarkRoom(h, 2900);
-				buildDarkRoom(h, 2920);
-				mobs[0] = EntityTypes.ZOMBIE.spawn(h.getLevel(), new BlockPos(46410, 11, 8), EntitySpawnReason.NATURAL);
-				mobs[1] = EntityTypes.ZOMBIE.spawn(h.getLevel(), new BlockPos(46728, 11, 8), EntitySpawnReason.NATURAL);
-				mobs[2] = EntityTypes.COW.spawn(h.getLevel(), new BlockPos(46730, 11, 8), EntitySpawnReason.NATURAL);
+				mobs[0] = EntityTypes.ZOMBIE.spawn(end, new BlockPos(10, 150, 8), EntitySpawnReason.NATURAL);
+				mobs[1] = EntityTypes.ZOMBIE.spawn(end, new BlockPos(328, 150, 8), EntitySpawnReason.NATURAL);
+				mobs[2] = EntityTypes.COW.spawn(end, new BlockPos(330, 150, 8), EntitySpawnReason.NATURAL);
+				mobs[3] = EntityTypes.ZOMBIE.spawn(end, new BlockPos(24, 150, 8), EntitySpawnReason.NATURAL);
 			})
 			.thenIdle(5)
 			.thenExecute(() -> {
-				h.assertTrue(!mobs[0].isRemoved(), "stays next to the fake player");
-				h.assertTrue(mobs[1].isRemoved(), "despawns in the other chunkload");
+				h.assertTrue(end.players().isEmpty(), "nobody in the End");
+				// Monsters in light get idle three times as fast.
+				h.assertTrue(!mobs[0].isRemoved() && mobs[0].getNoActionTime() <= 3, "active in the fake player's chunkload");
+				h.assertTrue(mobs[1].isRemoved(), "far away ones despawn in other chunkloads");
 				h.assertTrue(!mobs[2].isRemoved(), "animals stay");
-				admin.run("chunkload remove strayfarm");
-				admin.run("chunkload remove strayother");
+				h.assertTrue(!mobs[3].isRemoved() && mobs[3].getNoActionTime() > 3, "a near one in another chunkload stays, but idle");
+				for (Mob mob : mobs) {
+					mob.discard();
+				}
+				ChunkloadManager.get().removeAll(List.of(farm, other));
 			})
 			.thenSucceed();
 	}
