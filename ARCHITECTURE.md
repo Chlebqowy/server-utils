@@ -47,9 +47,14 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   effects, `excluded` effects of everyone's, and `given`, what was last applied). `apply` (join, respawn, every
   `check-ticks`, after commands) takes away `given` effects no longer wanted, then gives missing, weaker or differently
   styled infinite ones; `takeAway` only removes an infinite effect of the given strength. `PermEffectCommand`.
-- AFK: `Afk` checks `ServerPlayer.getLastActionTime` (vanilla's idle timer) every second; `/afk` remembers when,
+- AFK: `Afk` checks `ServerPlayer.getLastActionTime` (vanilla's idle timer) every tick; `/afk` remembers when,
   and any later action clears it. `mixin/ServerPlayerMixin` returns the team-formatted name plus dark gray `[AFK]`
   from `getTabListDisplayName`; `Afk.refreshTabName` sends `UPDATE_DISPLAY_NAME` (also after name color changes).
+  Protection starts `protection-seconds` after `/afk`, or at once after idling (`idle-skips-wait`), and
+  ends with the next action, checked live on every hit:
+  `ServerPlayerMixin` (`isInvulnerableTo`), `AfkEffectMixin` (`canBeAffected`), `AfkExplosionMixin` (`ignoreExplosion`, also
+  stops the push), `AfkHiddenMixin` (`canBeSeenAsEnemy`). No gravity is a transient attribute modifier, not the saved
+  `NoGravity` flag; vanilla's flying kick allows zero gravity, and its counter is reset when gravity returns.
 - Target dummies: `Dummies` (command, state of loaded dummies by entity UUID, damage numbers, respawns). Dummies are
   mannequins tagged `serverutils.dummy` + `serverutils.dummy_owner:<uuid>`, so ownership survives restarts.
   `mixin/DummyVisibilityMixin` (`Entity.broadcastToPlayer`: only the owner is sent the dummy and its numbers),
@@ -73,7 +78,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 
 `./gradlew build` runs `runGameTest` (`src/gametest`): `ChunkloadTests`, `StringDupeTests` (the README farm
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
-milk and respawn), `AfkInvSeeTests` (AFK tag and kicks by backdating `lastActionTime`; online and offline
+milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
 inventory edits), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
 `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names

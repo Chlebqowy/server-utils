@@ -4,6 +4,9 @@
 	"plugin": "io.github.chlebqowy.serverutils.MixinPlugin",
 	"compatibilityLevel": "JAVA_25",
 	"mixins": [
+		"AfkEffectMixin",
+		"AfkExplosionMixin",
+		"AfkHiddenMixin",
 		"BaseSpawnerMixin",
 		"ChunkMapMixin",
 		"DistanceManagerMixin",

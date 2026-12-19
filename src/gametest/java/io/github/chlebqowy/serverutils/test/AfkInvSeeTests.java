@@ -10,11 +10,14 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestSequence;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -23,10 +26,19 @@ import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.util.Util;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** AFK detection and the inventory and ender chest views. */
 public class AfkInvSeeTests {
@@ -85,13 +97,109 @@ public class AfkInvSeeTests {
 		}
 	}
 
-	@GameTest(maxTicks = 200)
-	public void afkTagAndKick(GameTestHelper h) {
+	private static boolean hurts(ServerPlayer player, DamageSource source) {
+		player.setHealth(player.getMaxHealth());
+		player.damageCooldownTime = 0;
+		return player.hurtServer(player.level(), source, 2);
+	}
+
+	/** True if an explosion next to the player took health. */
+	private static boolean explosionHurts(ServerPlayer player) {
+		player.setHealth(player.getMaxHealth());
+		player.damageCooldownTime = 0;
+		player.level().explode(null, player.getX() + 1, player.getY() + 0.5, player.getZ(), 1.5F, Level.ExplosionInteraction.NONE);
+		return player.getHealth() < player.getMaxHealth();
+	}
+
+	/** Runs after the tag and kick checks, which turn AFK off for everyone for a moment. */
+	private static void protection(GameTestHelper h, GameTestSequence sequence) {
+		ServerPlayer player = mockPlayer(h, "afkSafe");
+		Zombie[] zombie = new Zombie[1];
+		sequence
+			.thenExecute(() -> {
+				player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+				player.setGameMode(GameType.SURVIVAL);
+				Vec3 pos = h.absoluteVec(new Vec3(3.5, 4, 3.5));
+				player.snapTo(pos.x, pos.y, pos.z);
+				zombie[0] = EntityTypes.ZOMBIE.spawn(h.getLevel(), h.absolutePos(new BlockPos(1, 2, 1)), EntitySpawnReason.COMMAND);
+				Config.AFK_PROTECTION_SECONDS.set(3600);
+				run(player, PermissionLevel.ALL, "afk");
+			})
+			.thenIdle(5)
+			.thenExecute(() -> {
+				h.assertTrue(Afk.isAfk(player), "AFK at once");
+				h.assertTrue(hurts(player, player.damageSources().cactus()) && player.canBeSeenAsEnemy() && player.getGravity() > 0,
+					"/afk has to wait");
+				player.resetLastActionTime();
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				Config.AFK_IDLE_SKIPS_WAIT.set(false);
+				idleFor(player, Config.AFK_MINUTES.get() * 60_000L + 1000);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				h.assertTrue(Afk.isAfk(player) && player.canBeSeenAsEnemy(), "idling has to wait too without idle-skips-wait");
+				Config.AFK_IDLE_SKIPS_WAIT.set(true);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				var sources = player.damageSources();
+				h.assertTrue(!hurts(player, sources.cactus()) && !hurts(player, sources.fellOutOfWorld())
+					&& !hurts(player, sources.mobAttack(zombie[0])) && !explosionHurts(player), "immune");
+				h.assertTrue(!player.addEffect(new MobEffectInstance(MobEffects.POISON, 100))
+					&& player.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100))
+					&& player.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, MobEffectInstance.INFINITE_DURATION)),
+					"only harmful effects that aren't permanent are refused");
+				h.assertTrue(!player.canBeSeenAsEnemy() && !zombie[0].canAttack(player), "mobs can't target them");
+				h.assertTrue(player.getGravity() == 0, "no gravity: " + player.getGravity());
+
+				Config.AFK_EXPLOSIONS_HURT.set(true);
+				h.assertTrue(explosionHurts(player) && !hurts(player, sources.cactus()), "only explosions hurt with explosions-hurt");
+				Config.AFK_EXPLOSIONS_HURT.set(false);
+				Config.AFK_IMMUNE.set(false);
+				Config.AFK_HIDDEN_FROM_MOBS.set(false);
+				Config.AFK_NO_GRAVITY.set(false);
+				h.assertTrue(hurts(player, sources.cactus()) && player.canBeSeenAsEnemy(), "options turn it off at once");
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				h.assertTrue(player.getGravity() > 0, "gravity back with no-gravity off");
+				Config.AFK_IMMUNE.set(true);
+				Config.AFK_HIDDEN_FROM_MOBS.set(true);
+				Config.AFK_NO_GRAVITY.set(true);
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				h.assertTrue(player.getGravity() == 0 && !player.canBeSeenAsEnemy(), "protected again");
+				player.resetLastActionTime();
+				h.assertTrue(hurts(player, player.damageSources().cactus()) && player.canBeSeenAsEnemy(), "an action ends it in the same tick");
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				h.assertTrue(!Afk.isAfk(player) && player.getGravity() > 0, "gravity back after an action");
+				Config.AFK_PROTECTION_SECONDS.set(0);
+				run(player, PermissionLevel.ALL, "afk");
+			})
+			.thenIdle(2)
+			.thenExecute(() -> {
+				h.assertTrue(!player.canBeSeenAsEnemy(), "/afk protects once the wait is over");
+				Config.AFK_PROTECTION_SECONDS.set(Config.AFK_PROTECTION_SECONDS.defaultValue);
+				player.kill(player.level());
+				h.assertTrue(player.isDeadOrDying(), "/kill still works");
+				zombie[0].discard();
+				player.level().getServer().getPlayerList().remove(player);
+			});
+	}
+
+	@GameTest(maxTicks = 400)
+	public void afkTagKickAndProtection(GameTestHelper h) {
 		ServerPlayer player = mockPlayer(h, "afkPlayer");
 		ServerPlayer admin = mockPlayer(h, "afkAdmin");
 		MinecraftServer server = h.getLevel().getServer();
 		NameAndId adminId = admin.nameAndId();
-		h.startSequence()
+		GameTestSequence sequence = h.startSequence();
+		sequence
 			.thenExecute(() -> {
 				h.assertTrue(player.getTabListDisplayName() == null, "no tag while active");
 				run(player, PermissionLevel.ALL, "afk");
@@ -146,8 +254,9 @@ public class AfkInvSeeTests {
 				Config.AFK_KICK_ADMINS.set(Config.AFK_KICK_ADMINS.defaultValue);
 				Config.AFK_KICK_MINUTES.set(Config.AFK_KICK_MINUTES.defaultValue);
 				server.getPlayerList().deop(adminId);
-			})
-			.thenSucceed();
+			});
+		protection(h, sequence);
+		sequence.thenSucceed();
 	}
 
 	@GameTest(maxTicks = 200)

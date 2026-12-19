@@ -3,6 +3,13 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.5.1 - 2026-12-19
+
+- AFK players are safe: no damage or harmful effects, mobs ignore them and they don't fall
+- With `/afk` it starts after 5 seconds (`afk protection-seconds`), so it is no way out of a fight. Players
+  who went AFK by standing around are protected at once (`afk idle-skips-wait`). Any action ends it
+- New options `afk immune`, `explosions-hurt` (off by default), `hidden-from-mobs` and `no-gravity`
+
 ## 1.5.0 - 2026-12-18
 
 - `/dummy`: a target dummy with a player's health that only you can see, with `/dummy armor`

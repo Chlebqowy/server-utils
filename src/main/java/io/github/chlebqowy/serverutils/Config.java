@@ -122,6 +122,18 @@ public final class Config {
 		"Admins are kicked for being AFK too.");
 	public static final Option<Boolean> AFK_ANNOUNCE = bool(Section.AFK, "announce", false,
 		"Tell everyone in chat when someone goes AFK or comes back. When false, only the player is told.");
+	public static final Option<Integer> AFK_PROTECTION_SECONDS = integer(Section.AFK, "protection-seconds", 5, 0, 3600,
+		"Seconds after going AFK until the protections below start, so /afk is no way out of a fight.");
+	public static final Option<Boolean> AFK_IDLE_SKIPS_WAIT = bool(Section.AFK, "idle-skips-wait", true,
+		"Players who went AFK by standing around are protected at once. Only /afk has to wait protection-seconds.");
+	public static final Option<Boolean> AFK_IMMUNE = bool(Section.AFK, "immune", true,
+		"AFK players take no damage and get no harmful effects. /kill still works.");
+	public static final Option<Boolean> AFK_EXPLOSIONS_HURT = bool(Section.AFK, "explosions-hurt", false,
+		"Explosions still hurt and push AFK players who are otherwise immune.");
+	public static final Option<Boolean> AFK_HIDDEN_FROM_MOBS = bool(Section.AFK, "hidden-from-mobs", true,
+		"Mobs don't notice AFK players, and stop chasing them. Turn it off for farms where mobs must chase an AFK player.");
+	public static final Option<Boolean> AFK_NO_GRAVITY = bool(Section.AFK, "no-gravity", true,
+		"AFK players don't fall, even when the block under them goes away.");
 
 	public static final Option<Boolean> SR_HIDE_LAUNCHER_WARNING = bool(Section.SKINSRESTORER, "hide-launcher-warning", true,
 		"Don't show offline-mode players SkinsRestorer's warning about third-party launchers (TLauncher, SKLauncher).");

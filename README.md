@@ -136,6 +136,12 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `kick-minutes` | `0` | Kick players idle this long. `0` never kicks |
 | `kick-admins` | `false` | Admins are kicked too |
 | `announce` | `false` | Tell everyone in chat when someone goes AFK or comes back; otherwise only the player is told |
+| `protection-seconds` | `5` | Seconds after going AFK until the player is protected. `0` protects at once |
+| `idle-skips-wait` | `true` | Players who went AFK by standing around are protected at once; only `/afk` has to wait |
+| `immune` | `true` | Protected players take no damage and get no harmful effects. `/kill` still works |
+| `explosions-hurt` | `false` | Explosions still hurt and push them |
+| `hidden-from-mobs` | `true` | Mobs ignore them. Turn it off for farms where mobs must chase an AFK player |
+| `no-gravity` | `true` | They don't fall, even when the block under them goes away |
 
 ### `dummy`
 
@@ -170,6 +176,11 @@ Players who don't move (any key), chat, use commands, use or hit things or click
 `minutes` are AFK: their tab list name gets a dark gray `[AFK]` after it, keeping their name color,
 prefix and suffix. Only turning the camera doesn't count, the same as the game's own idle kick. `/afk`
 marks you at once. Anything you do brings you back.
+
+AFK players are also safe: nothing hurts them, mobs ignore them and they don't fall. After `/afk` that takes
+`protection-seconds` to start, so it is no way out of a fight; after standing around it starts at once.
+It ends the moment they do something, so whoever is in the air then falls. Nobody is protected while
+gliding. Water, pistons and other players can still push them.
 
 ## Target dummy
 

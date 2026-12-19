@@ -3,7 +3,9 @@ package io.github.chlebqowy.serverutils.mixin;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import io.github.chlebqowy.serverutils.Afk;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -15,5 +17,10 @@ abstract class ServerPlayerMixin {
 	private @Nullable Component serverutils$afkTag(@Nullable Component name) {
 		Component afk = Afk.tabListName((ServerPlayer) (Object) this);
 		return afk != null ? afk : name;
+	}
+
+	@ModifyReturnValue(method = "isInvulnerableTo", at = @At("RETURN"))
+	private boolean serverutils$afkImmune(boolean invulnerable, ServerLevel level, DamageSource source) {
+		return invulnerable || Afk.isImmuneTo((ServerPlayer) (Object) this, source);
 	}
 }
