@@ -12,6 +12,7 @@
 			"io.github.chlebqowy.serverutils.test.PlaytimeTests",
 			"io.github.chlebqowy.serverutils.test.DummyTests",
 			"io.github.chlebqowy.serverutils.test.AdminVoteTests",
+			"io.github.chlebqowy.serverutils.test.ViewPlayerTests",
 			"io.github.chlebqowy.serverutils.test.SkinsRestorerTests"
 		]
 	},

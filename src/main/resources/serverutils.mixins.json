@@ -22,7 +22,9 @@
 		"SkinsRestorerLoginMixin",
 		"SkinsRestorerOutdatedWarningMixin",
 		"SkinsRestorerUpdateBannerMixin",
-		"TripWireHookBlockMixin"
+		"TripWireHookBlockMixin",
+		"ViewerAdvancementsMixin",
+		"ViewerTabListMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.minecraft.server.MinecraftServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -21,6 +22,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 	public void onInitializeServer() {
 		Config.load();
 		ChunkloadManager.registerTicketType();
+		ViewPlayer.init();
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> {
 			ConfigCommand.register(dispatcher);
@@ -32,6 +34,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			InvSee.register(dispatcher);
 			Dummies.register(dispatcher, context);
 			AdminVote.register(dispatcher);
+			ViewPlayer.register(dispatcher);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			Changelog.onServerStart(server);
@@ -42,8 +45,11 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Afk.clear();
 			Dummies.clear();
 			AdminVote.clear();
+			ViewPlayer.clear();
 		});
 		ServerPlayerEvents.LEAVE.register(Afk::leave);
+		ServerPlayerEvents.LEAVE.register(ViewPlayer::leave);
+		EntityTrackingEvents.START_TRACKING.register(ViewPlayer::startTracking);
 		ServerEntityEvents.ENTITY_LOAD.register(Dummies::onLoad);
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> Dummies.onUnload(entity));
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> Dummies.allowDamage(entity, source));
@@ -56,10 +62,12 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Playtime.tick(server);
 			Dummies.tick(server);
 			AdminVote.tick(server);
+			ViewPlayer.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {
 			InvSee.join(player);
+			ViewPlayer.join(player);
 			PermEffects.apply(player);
 			PlayerData.deliverNotices(player);
 			Changelog.onJoin(player);

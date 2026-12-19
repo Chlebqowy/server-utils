@@ -22,6 +22,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/playtime ...` | all | How long you or others have played, in total or per day, with or without AFK time |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
+| `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 | `/server-utils version [release]` | admin | The installed version and a release's changelog |
@@ -85,6 +86,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `endersee` | `admin` |
 | `dummy` | `all` |
 | `adminvote` | `admin` |
+| `viewplayer` | `admin` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
 `serverutils:command.<name>` to give a command to more players or take it from some.
@@ -308,6 +310,20 @@ change the result. There is one vote at a time.
 A command runs as the admin who started the vote, with their own permissions, so a vote can't do what they couldn't do
 alone. Typos are refused before the vote starts. If they left, the others get a button to fill the command in.
 Votes and who voted what go into the admin log.
+
+## View player
+
+`/viewplayer on <player>` makes you a spectator, hides you and puts you in their view. It follows them through
+teleports, deaths and other dimensions. Sneak to look around on your own; click them, or the button in chat, to
+follow again. `/viewplayer on` with another name switches to that player.
+
+`/viewplayer off` puts you back exactly where you were, in your old game mode. The same happens when they leave,
+when you change your game mode, or on your next join if you left or the server stopped. A vehicle you sat in
+stays where it was.
+
+While viewing you are not in the tab list, other spectators can't see you, you earn no advancements and you don't
+go AFK. There is no fake leave message, chat messages still show your name, and `/list` and the player
+count in the server list still include you. Starting and stopping go into the admin log.
 
 ## Chunkload
 

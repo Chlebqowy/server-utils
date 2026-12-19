@@ -74,6 +74,11 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   from `serverutils/dummy-skin.json`; `tools/dummy-skin/make_skin.py` rebuilds the image from the Z-Image materials.
 - Admin vote: `AdminVote`, one vote in memory, not saved. Commands only record votes; `tick` decides and runs the
   command as its owner. Buttons carry the vote's id, so old messages can't vote on a new one.
+- View player: `ViewPlayer`. The way back is a persistent Fabric attachment in the viewer's player file, so it is always
+  saved together with their position; `join` uses it after a leave or crash. `tick` puts the camera on only once the target
+  is tracked by the viewer, since clients ignore it before, and sends it again after `START_TRACKING`. Viewers are
+  unlisted (`mixin/ViewerTabListMixin`), not removed: chat from an unknown player disconnects clients.
+  `ServerPlayerMixin` hides them from spectators, `ViewerAdvancementsMixin` blocks advancements.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
@@ -93,7 +98,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
 inventory edits; random clicks keep item counts), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
-`AdminVoteTests`, `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+`AdminVoteTests`, `ViewPlayerTests` (mock clients must confirm chunks to track anyone), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.

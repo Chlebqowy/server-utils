@@ -3,6 +3,13 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.8.0 - 2026-12-19
+
+- `/viewplayer on <player>`: hides you from the tab list, makes you a spectator and shows what they see. It follows
+  them through teleports, deaths and dimensions. Sneak to look around on your own
+- `/viewplayer off` puts you back where you were, in your old game mode. So does leaving, or them leaving
+- New option `commands viewplayer`, admins only by default
+
 ## 1.7.0 - 2026-12-19
 
 - `/adminvote run <command>`: admins vote, and the command runs if it passes, as the admin who asked

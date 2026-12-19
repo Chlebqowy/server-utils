@@ -2,6 +2,7 @@ package io.github.chlebqowy.serverutils.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import io.github.chlebqowy.serverutils.Afk;
+import io.github.chlebqowy.serverutils.ViewPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,6 +18,12 @@ abstract class ServerPlayerMixin {
 	private @Nullable Component serverutils$afkTag(@Nullable Component name) {
 		Component afk = Afk.tabListName((ServerPlayer) (Object) this);
 		return afk != null ? afk : name;
+	}
+
+	/** Vanilla already hides spectators from everyone but other spectators. */
+	@ModifyReturnValue(method = "broadcastToPlayer", at = @At("RETURN"))
+	private boolean serverutils$hideViewer(boolean visible, ServerPlayer other) {
+		return visible && !ViewPlayer.isViewing(((ServerPlayer) (Object) this).getUUID());
 	}
 
 	@ModifyReturnValue(method = "isInvulnerableTo", at = @At("RETURN"))

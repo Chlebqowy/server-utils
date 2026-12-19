@@ -67,6 +67,7 @@ public final class Config {
 	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
 	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
 	public static final Option<Access> ADMINVOTE_COMMAND = access("adminvote", Access.ADMIN);
+	public static final Option<Access> VIEWPLAYER_COMMAND = access("viewplayer", Access.ADMIN);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");
