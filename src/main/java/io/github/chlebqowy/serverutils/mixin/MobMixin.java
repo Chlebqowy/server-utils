@@ -25,7 +25,7 @@ abstract class MobMixin {
 	private @Nullable Player serverutils$orNearerFakePlayer(@Nullable Player player) {
 		Mob mob = (Mob) (Object) this;
 		return mob.level() instanceof ServerLevel level
-			? FakePlayers.nearest(level, mob.getX(), mob.getY(), mob.getZ(), player)
+			? FakePlayers.nearestForDespawn(level, mob, player)
 			: player;
 	}
 }

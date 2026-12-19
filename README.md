@@ -388,6 +388,9 @@ vanilla when nobody is near. With one, the game treats the position as if a play
 - Mobs within 32 blocks keep moving and don't despawn. Beyond 128 blocks they despawn.
 - It gets its own mob cap, like a real player. Spawner blocks within 16 blocks run.
 
+The one exception: while nobody is online, hostile mobs in the other chunks of the dimension despawn because of it, as
+they would with a player far away. Otherwise they would stay forever and fill the mob cap.
+
 It is only a position: not in the player list, invisible, and mobs can't target it. Things that need
 a real player, like phantoms, patrols, raids and trial spawners, don't work with it.
 

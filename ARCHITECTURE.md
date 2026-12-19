@@ -38,6 +38,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   `usage <player>|server`, `removeall [player] [confirm]` and `limit <player> [n|reset]`; `tellOwner` logs and notifies.
   A fake player only counts for its own chunkload's chunks: ask `FakePlayers.covering`/`nearest`, not `in`. The
   spawn tracker in `DistanceManager` knows it by distance only (it feeds the mob cap), so `ChunkMapMixin` rechecks.
+  Exception: `nearestForDespawn` falls back to any fake player, since strays elsewhere fill the dimension's mob cap.
   `FarmLoad` counts mobs, items, block entities and redstone blocks per `Block` (section palettes, loaded chunks only).
 - String dupe: `mixin/TripWireHookBlockMixin` wraps the 4th `BlockState.is` in
   `TripWireHookBlock.calculateState`; `StringDupeLog` is the rate-limited console log. Recheck `ordinal`

@@ -3,6 +3,7 @@ package io.github.chlebqowy.serverutils;
 import com.mojang.authlib.GameProfile;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.stream.Stream;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -19,7 +21,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * The fake players of active chunkloads. They are never added to a world or player list: the mixins only show
  * them to natural spawning, mob caps, despawning and spawner blocks, and only for the chunks of their own
- * chunkload. Server thread only.
+ * chunkload, except that mobs anywhere can despawn because of them. Server thread only.
  */
 public final class FakePlayers {
 	private static final Map<ServerLevel, List<Marker>> BY_LEVEL = new IdentityHashMap<>();
@@ -79,6 +81,21 @@ public final class FakePlayers {
 			}
 		}
 		return nearest;
+	}
+
+	/**
+	 * The player that decides whether a mob despawns. With nobody online, mobs outside the fake players' chunkloads would
+	 * never go away, yet they count for the mob cap of the whole dimension and would end all spawning. So any fake
+	 * player lets them despawn, as any real one would, but it doesn't keep them active.
+	 */
+	public static @Nullable Player nearestForDespawn(ServerLevel level, Mob mob, @Nullable Player realPlayer) {
+		Player nearest = nearest(level, mob.getX(), mob.getY(), mob.getZ(), realPlayer);
+		if (nearest != null) {
+			return nearest;
+		}
+		int keepDistance = mob.getType().getCategory().getNoDespawnDistance();
+		return in(level).stream().min(Comparator.comparingDouble(marker -> marker.distanceToSqr(mob)))
+			.filter(marker -> marker.distanceToSqr(mob) >= keepDistance * keepDistance).orElse(null);
 	}
 
 	/** Implemented by {@code DistanceManager}: chunks that count as having a player in them for natural spawning only. */

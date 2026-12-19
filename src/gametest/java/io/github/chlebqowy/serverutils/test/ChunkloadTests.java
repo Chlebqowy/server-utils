@@ -619,6 +619,36 @@ public class ChunkloadTests {
 			.thenSucceed();
 	}
 
+	/** Left behind mobs count for the mob cap of the whole dimension, so enough of them would stop every farm. */
+	@GameTest(maxTicks = 1000)
+	public void strayMobsDespawn(GameTestHelper h) {
+		User admin = admin(h, "strayAdmin");
+		Mob[] mobs = new Mob[3];
+		h.startSequence()
+			.thenExecute(() -> {
+				admin.run("chunkload add strayfarm 46400 0"); // Chunk 2900
+				admin.run("chunkload add strayother 46720 0"); // Chunk 2920, 320 blocks away
+				admin.run("chunkload fakeplayer strayfarm set 46408 11 8");
+			})
+			.thenWaitUntil(() -> await(h, ticking(h, 2900) && ticking(h, 2920), "should tick"))
+			.thenExecute(() -> {
+				buildDarkRoom(h, 2900);
+				buildDarkRoom(h, 2920);
+				mobs[0] = EntityTypes.ZOMBIE.spawn(h.getLevel(), new BlockPos(46410, 11, 8), EntitySpawnReason.NATURAL);
+				mobs[1] = EntityTypes.ZOMBIE.spawn(h.getLevel(), new BlockPos(46728, 11, 8), EntitySpawnReason.NATURAL);
+				mobs[2] = EntityTypes.COW.spawn(h.getLevel(), new BlockPos(46730, 11, 8), EntitySpawnReason.NATURAL);
+			})
+			.thenIdle(5)
+			.thenExecute(() -> {
+				h.assertTrue(!mobs[0].isRemoved(), "stays next to the fake player");
+				h.assertTrue(mobs[1].isRemoved(), "despawns in the other chunkload");
+				h.assertTrue(!mobs[2].isRemoved(), "animals stay");
+				admin.run("chunkload remove strayfarm");
+				admin.run("chunkload remove strayother");
+			})
+			.thenSucceed();
+	}
+
 	/** There are no players, so without the mod the server would pause after a second and this test would hang. */
 	@GameTest(maxTicks = 200)
 	public void emptyServerStaysAwake(GameTestHelper h) {

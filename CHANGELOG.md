@@ -3,6 +3,12 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.8.1 - 2026-12-19
+
+- Fixed farms with a fake player slowing down or stopping while nobody is online. Since 1.6.3 hostile mobs that players
+  left behind in other loaded chunks never despawned, and filled the mob cap. A fake player lets them
+  despawn again, anywhere in its dimension
+
 ## 1.8.0 - 2026-12-19
 
 - `/viewplayer on <player>`: hides you from the tab list, makes you a spectator and shows what they see. It follows
