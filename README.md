@@ -22,6 +22,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/playtime ...` | all | How long you or others have played, in total or per day, with or without AFK time |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
+| `/duel <player>` | all | A fight on the spot where whoever dies keeps everything and goes back to where they started |
 | `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
@@ -87,6 +88,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `dummy` | `all` |
 | `adminvote` | `admin` |
 | `viewplayer` | `admin` |
+| `duel` | `all` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
 `serverutils:command.<name>` to give a command to more players or take it from some.
@@ -171,6 +173,17 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `percent-for` | `80` | Percent of the votes given that must be yes |
 | `min-admins` | `3` | How many admins must vote, whoever started it included. A vote can't start with fewer online |
 | `seconds` | `120` | How long a vote lasts |
+
+### `duel`
+
+| Option | Default | |
+| --- | --- | --- |
+| `request-seconds` | `60` | How long a request can be accepted |
+| `countdown-seconds` | `3` | Seconds after accepting until the two can hurt each other |
+| `max-minutes` | `10` | A longer duel is a draw |
+| `max-distance` | `100` | Most blocks between the two. Farther apart, a duel can't start, and a running one is a draw |
+| `return-winner` | `false` | The winner goes back to where they started too |
+| `announce` | `true` | Tell everyone in chat who won; otherwise only the two are told |
 
 ## Permanent effects
 
@@ -272,6 +285,7 @@ reduce damage exactly as they would for a player wearing them; the game's damage
   total damage and damage per second. Then it comes back after `respawn-seconds`.
 - `/dummy skin mine` uses the skin players see on you, a SkinsRestorer skin included; `/dummy skin <player>`
   uses an online player's skin, or for other names whatever the game finds for that name.
+- Thorns on a dummy's armor does nothing to whoever hits it.
 - Dummies keep their armor and skin through restarts and respawns; nothing drops from them.
 
 The dummy skin's materials were made with Z-Image and put together by `tools/dummy-skin/make_skin.py`.
@@ -310,6 +324,24 @@ change the result. There is one vote at a time.
 A command runs as the admin who started the vote, with their own permissions, so a vote can't do what they couldn't do
 alone. Typos are refused before the vote starts. If they left, the others get a button to fill the command in.
 Votes and who voted what go into the admin log.
+
+## Duel
+
+```
+/duel <player>              asks someone nearby; they get buttons to accept or deny
+/duel accept|deny [player]  the name is only needed if several players ask
+/duel forfeit               gives up
+```
+
+The duel is in the world as it is, right where you both stand: no arena, and broken blocks stay broken. Whoever dies
+doesn't really: they keep their items and levels, lose their potion effects and are put back where they were when the duel
+started, with the health they had then. The winner stays, gets at least their starting health back and stops burning.
+A totem still saves its holder. Dying to anything else, forfeiting or leaving also loses the duel.
+
+Neither of you can be AFK during a duel, so nobody is protected or kicked, and you can hurt each other even with PvP off
+or in the same team. Other players and mobs can hurt you as usual. It is a draw, with nobody put back, when time is up,
+you get too far apart or one of you isn't in survival mode any more. If you both die at once, you both go back.
+Permanent effects stay on.
 
 ## View player
 

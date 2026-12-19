@@ -34,6 +34,7 @@ public final class Config {
 		PLAYTIME("playtime", "How long players have played, from /playtime"),
 		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
 		ADMIN_VOTE("admin-vote", "Votes among admins with /adminvote"),
+		DUEL("duel", "Duels between two players with /duel"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
 		public final String key;
@@ -68,6 +69,7 @@ public final class Config {
 	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
 	public static final Option<Access> ADMINVOTE_COMMAND = access("adminvote", Access.ADMIN);
 	public static final Option<Access> VIEWPLAYER_COMMAND = access("viewplayer", Access.ADMIN);
+	public static final Option<Access> DUEL_COMMAND = access("duel", Access.ALL);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");
@@ -163,6 +165,19 @@ public final class Config {
 		"How many admins must vote, whoever started it included. A vote can't start with fewer online.");
 	public static final Option<Integer> VOTE_SECONDS = integer(Section.ADMIN_VOTE, "seconds", 120, 10, 3600,
 		"How long a vote lasts. It ends earlier once the missing votes can't change the result.");
+
+	public static final Option<Integer> DUEL_REQUEST_SECONDS = integer(Section.DUEL, "request-seconds", 60, 5, 600,
+		"How long a duel request can be accepted.");
+	public static final Option<Integer> DUEL_COUNTDOWN_SECONDS = integer(Section.DUEL, "countdown-seconds", 3, 0, 30,
+		"Seconds after accepting until the two can hurt each other.");
+	public static final Option<Integer> DUEL_MAX_MINUTES = integer(Section.DUEL, "max-minutes", 10, 1, 120,
+		"A duel that takes longer is a draw.");
+	public static final Option<Integer> DUEL_MAX_DISTANCE = integer(Section.DUEL, "max-distance", 100, 5, 10_000,
+		"Most blocks between the two. Farther apart, a duel can't start, and a running one is a draw.");
+	public static final Option<Boolean> DUEL_RETURN_WINNER = bool(Section.DUEL, "return-winner", false,
+		"The winner goes back to where they started too. When false, only the one who lost does.");
+	public static final Option<Boolean> DUEL_ANNOUNCE = bool(Section.DUEL, "announce", true,
+		"Tell everyone in chat who won. When false, only the two are told.");
 
 	private Config() {
 	}

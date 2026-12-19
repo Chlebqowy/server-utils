@@ -3,6 +3,15 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.9.0 - 2026-12-19
+
+- `/duel <player>` asks someone nearby to a duel, right where you both stand. Whoever dies keeps their items and
+  levels and goes back to where they started
+- AFK and its protection are off during a duel, and the two can hurt each other even with PvP off. Other players can
+  still hurt them too
+- New config section `duel` and option `commands duel`, for everyone by default
+- Target dummies' Thorns armor no longer hurts you
+
 ## 1.8.1 - 2026-12-19
 
 - Fixed farms with a fake player slowing down or stopping while nobody is online. Since 1.6.3 hostile mobs that players

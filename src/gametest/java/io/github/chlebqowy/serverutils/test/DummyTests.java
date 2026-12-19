@@ -4,6 +4,7 @@ import io.github.chlebqowy.serverutils.Dummies;
 import java.util.List;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionLevel;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.projectile.arrow.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
 /** Target dummies: owner-only visibility, exact damage through armor, pass-through projectiles, death and respawn. */
@@ -80,6 +82,16 @@ public class DummyTests {
 			// Vanilla damage cooldown after a hit: smaller hits within 10 ticks are ignored.
 			.thenIdle(11)
 			.thenExecute(() -> {
+				// Thorns VII always triggers.
+				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy armor chest diamond_chestplate[enchantments={thorns:7}]");
+				owner.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+				owner.setGameMode(GameType.SURVIVAL);
+				float before = dummy[0].getHealth();
+				owner.attack(dummy[0]);
+				h.assertTrue(dummy[0].getHealth() < before && owner.getHealth() == owner.getMaxHealth(), "a dummy's Thorns does nothing: " + owner.getHealth());
+				h.assertTrue(owner.hurtServer(level, level.damageSources().thorns(other), 1), "a player's Thorns still works");
+				dummy[0].damageCooldownTime = 0;
+				dummy[0].setHealth(before);
 				AfkInvSeeTests.run(owner, PermissionLevel.ALL, "dummy armor none");
 				h.assertTrue(!dummy[0].hurtServer(level, level.damageSources().playerAttack(other), 5) && dummy[0].getHealth() > 18.7,
 					"other players can't hit it");

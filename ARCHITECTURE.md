@@ -70,7 +70,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   `mixin/DummyDamageMixin` (`actuallyHurt` head, `CombatTracker.recordDamage`, tail: exact damage including the
   killing hit), `mixin/DummyProjectileMixin` (`Projectile.canHitEntity` false; a copy of the projectile hits the
   dummy at the end of the tick, since `canHitEntity` runs inside the level's entity iteration). Fabric
-  `ALLOW_DAMAGE` blocks other players' melee, `AFTER_DEATH` broadcasts the death message and times the kill.
+  `ALLOW_DAMAGE` blocks other players' melee and the dummy's Thorns, `AFTER_DEATH` broadcasts the death message and times the kill.
   Skin: the mannequin's `ResolvableProfile` (access widener on `setProfile`). The default is a signed MineSkin texture
   from `serverutils/dummy-skin.json`; `tools/dummy-skin/make_skin.py` rebuilds the image from the Z-Image materials.
 - Admin vote: `AdminVote`, one vote in memory, not saved. Commands only record votes; `tick` decides and runs the
@@ -80,6 +80,11 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   is tracked by the viewer, since clients ignore it before, and sends it again after `START_TRACKING`. Viewers are
   unlisted (`mixin/ViewerTabListMixin`), not removed: chat from an unknown player disconnects clients.
   `ServerPlayerMixin` hides them from spectators, `ViewerAdvancementsMixin` blocks advancements.
+- Duel: `Duel`, requests and fights in memory, not saved. `allowDeath` (Fabric `ALLOW_DEATH`, before totems) cancels the
+  death and only marks the loser; `tick` ends the duel and teleports, so never in the middle of a hit or explosion.
+  Until then `allowDamage` keeps them from being hurt. `leave` ends it at once, before vanilla saves the player file.
+  Both fighters' action time is reset every tick, which keeps AFK and its protection off. `ServerPlayerMixin`
+  (`canHarmPlayer`) lets them hurt each other without PvP.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
@@ -99,7 +104,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
 inventory edits; random clicks keep item counts), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
-`AdminVoteTests`, `ViewPlayerTests` (mock clients must confirm chunks to track anyone), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+`AdminVoteTests`, `DuelTests`, `ViewPlayerTests` (mock clients must confirm chunks to track anyone), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.

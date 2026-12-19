@@ -67,6 +67,9 @@ public final class Afk {
 				if (!Config.AFK.get()) {
 					throw ModCommands.error("AFK is turned off on this server.");
 				}
+				if (Duel.isDueling(player.getUUID())) {
+					throw ModCommands.error("You can't go AFK in a duel.");
+				}
 				if (!isAfk(player)) {
 					goAfk(player, false);
 				}

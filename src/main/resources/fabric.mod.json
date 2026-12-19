@@ -3,7 +3,7 @@
 	"id": "serverutils",
 	"version": "${version}",
 	"name": "Chlebqowy Server Utils",
-	"description": "Server-side only. Chunkloads, the classic string dupe, name colors, permanent effects and SkinsRestorer fixes, with one admin config command.",
+	"description": "Server-side only. Chunkloads, the classic string dupe, name colors, permanent effects, duels and SkinsRestorer fixes, with one admin config command.",
 	"authors": ["Chlebqowy"],
 	"license": "MIT",
 	"environment": "server",

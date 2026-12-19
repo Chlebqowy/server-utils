@@ -35,6 +35,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Dummies.register(dispatcher, context);
 			AdminVote.register(dispatcher);
 			ViewPlayer.register(dispatcher);
+			Duel.register(dispatcher);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			Changelog.onServerStart(server);
@@ -46,13 +47,17 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Dummies.clear();
 			AdminVote.clear();
 			ViewPlayer.clear();
+			Duel.clear();
 		});
 		ServerPlayerEvents.LEAVE.register(Afk::leave);
 		ServerPlayerEvents.LEAVE.register(ViewPlayer::leave);
+		ServerPlayerEvents.LEAVE.register(Duel::leave);
 		EntityTrackingEvents.START_TRACKING.register(ViewPlayer::startTracking);
 		ServerEntityEvents.ENTITY_LOAD.register(Dummies::onLoad);
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> Dummies.onUnload(entity));
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> Dummies.allowDamage(entity, source));
+		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> Duel.allowDamage(entity, source));
+		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> Duel.allowDeath(entity, source));
 		ServerLivingEntityEvents.AFTER_DEATH.register(Dummies::afterDeath);
 		ServerTickEvents.END_SERVER_TICK.register(server -> {
 			ChunkloadManager.ifRunning(ChunkloadManager::tick);
@@ -63,6 +68,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Dummies.tick(server);
 			AdminVote.tick(server);
 			ViewPlayer.tick(server);
+			Duel.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {

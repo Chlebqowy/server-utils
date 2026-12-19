@@ -13,6 +13,7 @@
 			"io.github.chlebqowy.serverutils.test.DummyTests",
 			"io.github.chlebqowy.serverutils.test.AdminVoteTests",
 			"io.github.chlebqowy.serverutils.test.ViewPlayerTests",
+			"io.github.chlebqowy.serverutils.test.DuelTests",
 			"io.github.chlebqowy.serverutils.test.SkinsRestorerTests"
 		]
 	},

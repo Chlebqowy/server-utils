@@ -40,6 +40,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -383,6 +384,9 @@ public final class Dummies {
 
 	/** Other players' melee, sweeps included, can't reach a dummy they can't see. */
 	static boolean allowDamage(LivingEntity entity, DamageSource source) {
+		if (source.is(DamageTypes.THORNS) && isDummy(source.getEntity())) {
+			return false; // Their Thorns armor doesn't hurt whoever hits them
+		}
 		Dummy dummy = LOADED.get(entity.getUUID());
 		return dummy == null || !(source.getDirectEntity() instanceof ServerPlayer player) || player.getUUID().equals(dummy.owner);
 	}
