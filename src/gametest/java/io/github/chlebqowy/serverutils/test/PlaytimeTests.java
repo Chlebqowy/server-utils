@@ -1,5 +1,6 @@
 package io.github.chlebqowy.serverutils.test;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.chlebqowy.serverutils.Playtime;
 import io.github.chlebqowy.serverutils.test.ChunkloadTests.User;
 import java.time.LocalDate;
@@ -26,6 +27,31 @@ public class PlaytimeTests {
 		h.succeed();
 	}
 
+	@GameTest
+	public void formats(GameTestHelper h) {
+		long ticks = 53L * HOUR + 3 * MINUTE + 7 * 20;
+		String[][] formats = {
+			{"+%d %H %M %S", "02 05 03 07"}, {"+%-dd %-Hh", "2d 5h"}, {"+%H:%M", "53:03"}, {"+%R", "53:03"}, {"+%T", "53:03:07"},
+			{"+%M", "3183"}, {"+%d days %M", "02 days 303"}, {"+%s", "190987"}, {"+100%% $1 %%H", "100% $1 %H"}, {"+", ""}
+		};
+		try {
+			for (String[] format : formats) {
+				h.assertValueEqual(Playtime.format(ticks, format[0]), format[1], format[0]);
+			}
+		} catch (CommandSyntaxException e) {
+			throw new AssertionError(e);
+		}
+		for (String wrong : new String[] {"%H", "+%Y", "+%", "+%-"}) {
+			try {
+				Playtime.format(ticks, wrong);
+			} catch (CommandSyntaxException e) {
+				continue;
+			}
+			h.fail(wrong + " should be refused");
+		}
+		h.succeed();
+	}
+
 	@GameTest(maxTicks = 100)
 	public void totalsAndDays(GameTestHelper h) {
 		MinecraftServer server = h.getLevel().getServer();
@@ -46,6 +72,7 @@ public class PlaytimeTests {
 				AfkInvSeeTests.run(player, PermissionLevel.ALL, "playtime");
 				AfkInvSeeTests.run(player, PermissionLevel.ALL, "playtime days no-afk");
 				checkTotals(h, viewer, name);
+				checkFormats(h, viewer, player, name);
 
 				viewer.run("playtime days " + name);
 				String days = viewer.lastReply();
@@ -67,6 +94,21 @@ public class PlaytimeTests {
 				viewer.fail(h, "playtime neverPlayedHere1", "");
 			})
 			.thenSucceed();
+	}
+
+	/** The format goes last, with or without a name before it. */
+	private static void checkFormats(GameTestHelper h, User viewer, ServerPlayer player, String name) {
+		viewer.run("playtime " + name + " +%H:%M");
+		h.assertTrue(viewer.lastReply().contains("'s playtime: 50:30\n[Without AFK]"), "only the format: " + viewer.lastReply());
+		viewer.run("playtime no-afk " + name + " +%-d days and %-H hours");
+		h.assertTrue(viewer.lastReply().contains(" without AFK: 2 days and 1 hours\n"), "with spaces: " + viewer.lastReply());
+		viewer.run("playtime days " + name + " +%R");
+		h.assertTrue(viewer.lastReply().contains("\nToday: 02:00 (00:30 AFK)\nYesterday: 03:00\n"), "each day: " + viewer.lastReply());
+		viewer.fail(h, "playtime " + name + " +%Y", "Unknown %Y");
+		viewer.fail(h, "playtime " + name + " %H", "starts with +");
+		for (String own : new String[] {"+%H:%M", "no-afk +%T", "days +%H h", "days no-afk +%s", "+hours %H", "+hello"}) {
+			AfkInvSeeTests.run(player, PermissionLevel.ALL, "playtime " + own);
+		}
 	}
 
 	private static void checkTotals(GameTestHelper h, User viewer, String name) {

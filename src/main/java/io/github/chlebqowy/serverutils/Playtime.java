@@ -1,6 +1,7 @@
 package io.github.chlebqowy.serverutils;
 
 import static com.mojang.brigadier.arguments.StringArgumentType.getString;
+import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
 import static com.mojang.brigadier.arguments.StringArgumentType.string;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
@@ -8,6 +9,7 @@ import static net.minecraft.commands.Commands.literal;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
@@ -24,6 +26,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.UUIDUtil;
@@ -48,6 +53,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Playtime extends SavedData {
 	private static final int TICKS_PER_MINUTE = 20 * 60;
+	private static final Pattern FORMAT_CODE = Pattern.compile("%(-?)(.?)");
+	private static final List<String> FORMAT_EXAMPLES = List.of("+%-dd %-Hh %-Mm", "+%-H hours", "+%H:%M:%S", "+%T", "+%s");
 	private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
 	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
@@ -157,21 +164,25 @@ public final class Playtime extends SavedData {
 	// Command
 
 	private interface View {
-		int show(CommandSourceStack source, NameAndId player) throws CommandSyntaxException;
+		/** Durations are written in the format, or the usual way if it is null. */
+		int show(CommandSourceStack source, NameAndId player, @Nullable String format) throws CommandSyntaxException;
 	}
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(withPlayer(literal("playtime").requires(source -> ModCommands.allows(source, Config.PLAYTIME_COMMAND)),
-				(source, player) -> showTotal(source, player, true))
-			.then(withPlayer(literal("no-afk"), (source, player) -> showTotal(source, player, false)))
-			.then(withPlayer(literal("days"), (source, player) -> showDays(source, player, true))
-				.then(withPlayer(literal("no-afk"), (source, player) -> showDays(source, player, false)))));
+				(source, player, format) -> showTotal(source, player, true, format))
+			.then(withPlayer(literal("no-afk"), (source, player, format) -> showTotal(source, player, false, format)))
+			.then(withPlayer(literal("days"), (source, player, format) -> showDays(source, player, true, format))
+				.then(withPlayer(literal("no-afk"), (source, player, format) -> showDays(source, player, false, format)))));
 	}
 
-	/** Runs the view for yourself, or for the player named after it. */
+	/**
+	 * Runs the view for yourself, or for the player named after it, with an optional format last. The player argument
+	 * has to come before the format one: text that fits both goes to the first.
+	 */
 	private static <T extends ArgumentBuilder<CommandSourceStack, T>> T withPlayer(T node, View view) {
 		return node
-			.executes(c -> view.show(c.getSource(), c.getSource().getPlayerOrException().nameAndId()))
+			.executes(c -> showOwn(c, view, null))
 			.then(argument("player", string())
 				.suggests((c, builder) -> {
 					Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -181,7 +192,27 @@ public final class Playtime extends SavedData {
 						.forEach(name -> builder.suggest(StringArgumentType.escapeIfRequired(name)));
 					return builder.buildFuture();
 				})
-				.executes(c -> view.show(c.getSource(), resolve(c))));
+				// A format that starts with plain text, like +played %H hours, reads as a name first.
+				.executes(c -> getString(c, "player").startsWith("+") ? showOwn(c, view, getString(c, "player"))
+					: view.show(c.getSource(), resolve(c), null))
+				.then(format(true).executes(c -> getString(c, "player").startsWith("+")
+					? showOwn(c, view, getString(c, "player") + " " + getString(c, "format"))
+					: view.show(c.getSource(), resolve(c), getString(c, "format")))))
+			.then(format(false).executes(c -> showOwn(c, view, getString(c, "format"))));
+	}
+
+	private static int showOwn(CommandContext<CommandSourceStack> c, View view, @Nullable String format) throws CommandSyntaxException {
+		return view.show(c.getSource(), c.getSource().getPlayerOrException().nameAndId(), format);
+	}
+
+	/** Where a name could go too, formats are only suggested after a +, so they don't hide the names. */
+	private static RequiredArgumentBuilder<CommandSourceStack, String> format(boolean alwaysSuggest) {
+		return argument("format", greedyString()).suggests((c, builder) -> {
+			if (alwaysSuggest || !builder.getRemaining().isEmpty()) {
+				FORMAT_EXAMPLES.stream().filter(example -> example.startsWith(builder.getRemaining())).forEach(builder::suggest);
+			}
+			return builder.buildFuture();
+		});
 	}
 
 	/** An online player, else one whose time was counted, else a player the server has seen before. */
@@ -201,31 +232,34 @@ public final class Playtime extends SavedData {
 			.orElseThrow(() -> ModCommands.error("No player named " + name + " is known here."));
 	}
 
-	private static int showTotal(CommandSourceStack source, NameAndId player, boolean withAfk) throws CommandSyntaxException {
+	private static int showTotal(CommandSourceStack source, NameAndId player, boolean withAfk, @Nullable String format) throws CommandSyntaxException {
 		Playtime data = get(source.getServer());
 		long total = totalTicks(source.getServer(), player);
 		long afk = Math.min(total, data.afkTicks(player.id()));
 
 		MutableComponent message = ModCommands.title(player.name() + "'s playtime" + (withAfk ? "" : " without AFK") + ": ")
-			.append(duration(withAfk ? total : total - afk));
-		detail(message, withAfk ? duration(total - afk) + " without AFK, " + duration(afk) + " AFK"
-			: duration(total) + " with " + duration(afk) + " AFK");
+			.append(duration(withAfk ? total : total - afk, format));
+		// With a format, only what was asked for.
+		if (format == null) {
+			detail(message, withAfk ? duration(total - afk) + " without AFK, " + duration(afk) + " AFK"
+				: duration(total) + " with " + duration(afk) + " AFK");
+		}
 		// The statistic is older than the AFK count for everyone who played before this was installed.
-		if (total - data.countedTicks(player.id()) > TICKS_PER_MINUTE) {
+		if ((format == null || !withAfk) && total - data.countedTicks(player.id()) > TICKS_PER_MINUTE) {
 			LocalDate since = data.countedSince(player.id());
 			detail(message, since == null ? "Their AFK time is only counted from their next visit."
 				: "AFK time is only counted since " + DATE.format(since) + ".");
 		}
-		String name = StringArgumentType.escapeIfRequired(player.name());
+		String end = StringArgumentType.escapeIfRequired(player.name()) + (format == null ? "" : " " + format);
 		message.append("\n")
-			.append(withAfk ? ModCommands.button("Without AFK", "playtime no-afk " + name, true)
-				: ModCommands.button("With AFK", "playtime " + name, true))
-			.append(" ").append(ModCommands.button("By day", "playtime days " + (withAfk ? "" : "no-afk ") + name, true));
+			.append(withAfk ? ModCommands.button("Without AFK", "playtime no-afk " + end, true)
+				: ModCommands.button("With AFK", "playtime " + end, true))
+			.append(" ").append(ModCommands.button("By day", "playtime days " + (withAfk ? "" : "no-afk ") + end, true));
 		source.sendSuccess(() -> message, false);
 		return 1;
 	}
 
-	private static int showDays(CommandSourceStack source, NameAndId player, boolean withAfk) throws CommandSyntaxException {
+	private static int showDays(CommandSourceStack source, NameAndId player, boolean withAfk, @Nullable String format) throws CommandSyntaxException {
 		Entry entry = get(source.getServer()).byId.get(player.id());
 		if (entry == null || entry.days.isEmpty()) {
 			totalTicks(source.getServer(), player); // Says so if they have never played here
@@ -244,17 +278,17 @@ public final class Playtime extends SavedData {
 			sum += day.ticks(withAfk);
 			String label = date.equals(today) ? "Today" : date.equals(today.minusDays(1)) ? "Yesterday" : DAY.format(date);
 			message.append("\n").append(Component.literal(label + ": ").withStyle(ChatFormatting.GRAY))
-				.append(day.ticks(withAfk) == 0 ? "-" : duration(day.ticks(withAfk)));
+				.append(day.ticks(withAfk) == 0 ? "-" : duration(day.ticks(withAfk), format));
 			if (withAfk && day.afkTicks() > 0) {
-				message.append(Component.literal(" (" + duration(day.afkTicks()) + " AFK)").withStyle(ChatFormatting.GRAY));
+				message.append(Component.literal(" (" + duration(day.afkTicks(), format) + " AFK)").withStyle(ChatFormatting.GRAY));
 			}
 		}
-		detail(message, (all ? "Since " + DATE.format(first) : "Last " + shown + (shown == 1 ? " day" : " days")) + ": " + duration(sum));
-		String name = StringArgumentType.escapeIfRequired(player.name());
+		detail(message, (all ? "Since " + DATE.format(first) : "Last " + shown + (shown == 1 ? " day" : " days")) + ": " + duration(sum, format));
+		String end = StringArgumentType.escapeIfRequired(player.name()) + (format == null ? "" : " " + format);
 		message.append("\n")
-			.append(withAfk ? ModCommands.button("Without AFK", "playtime days no-afk " + name, true)
-				: ModCommands.button("With AFK", "playtime days " + name, true))
-			.append(" ").append(ModCommands.button("Total", "playtime " + (withAfk ? "" : "no-afk ") + name, true));
+			.append(withAfk ? ModCommands.button("Without AFK", "playtime days no-afk " + end, true)
+				: ModCommands.button("With AFK", "playtime days " + end, true))
+			.append(" ").append(ModCommands.button("Total", "playtime " + (withAfk ? "" : "no-afk ") + end, true));
 		source.sendSuccess(() -> message, false);
 		return 1;
 	}
@@ -272,5 +306,49 @@ public final class Playtime extends SavedData {
 		long hours = minutes / 60;
 		long days = hours / 24;
 		return (days > 0 ? days + "d " : "") + (hours > 0 ? hours % 24 + "h " : "") + minutes % 60 + "m";
+	}
+
+	private static String duration(long ticks, @Nullable String format) throws CommandSyntaxException {
+		return format == null ? duration(ticks) : format(ticks, format);
+	}
+
+	/**
+	 * Writes a duration the way {@code date +FORMAT} writes a time: {@code %d %H %M %S} with two digits, or without
+	 * the padding as {@code %-H}, {@code %R} and {@code %T} for H:M and H:M:S, {@code %s} for all of it in seconds and
+	 * {@code %%}. Unlike a time, a duration has no next larger unit to rely on, so the largest unit in the format takes
+	 * everything above it: 53 hours are {@code 53} as {@code %H}, and {@code 02 05} as {@code %d %H}.
+	 */
+	public static String format(long ticks, String format) throws CommandSyntaxException {
+		if (!format.startsWith("+")) {
+			throw ModCommands.error("A format starts with +, like " + FORMAT_EXAMPLES.getFirst());
+		}
+		String text = FORMAT_CODE.matcher(format.substring(1)).replaceAll(code -> Matcher.quoteReplacement(switch (code.group(2)) {
+			case "R" -> "%H:%M";
+			case "T" -> "%H:%M:%S";
+			default -> code.group();
+		}));
+		Set<String> used = FORMAT_CODE.matcher(text).results().map(code -> code.group(2)).collect(Collectors.toSet());
+		long seconds = ticks / 20;
+		long days = used.contains("d") ? seconds / 86_400 : 0;
+		long hours = used.contains("H") ? (seconds - days * 86_400) / 3600 : 0;
+		long minutes = used.contains("M") ? (seconds - days * 86_400 - hours * 3600) / 60 : 0;
+		long rest = seconds - days * 86_400 - hours * 3600 - minutes * 60;
+
+		StringBuilder result = new StringBuilder();
+		Matcher code = FORMAT_CODE.matcher(text);
+		while (code.find()) {
+			String digits = code.group(1).isEmpty() ? "%02d" : "%d";
+			code.appendReplacement(result, Matcher.quoteReplacement(switch (code.group(2)) {
+				case "d" -> digits.formatted(days);
+				case "H" -> digits.formatted(hours);
+				case "M" -> digits.formatted(minutes);
+				case "S" -> digits.formatted(rest);
+				case "s" -> Long.toString(seconds);
+				case "%" -> "%";
+				default -> throw ModCommands.error("Unknown " + code.group() + " in the format. Use %d days, %H hours, %M minutes, "
+					+ "%S seconds, %R for %H:%M, %T for %H:%M:%S, %s for all in seconds or %%. %-H leaves out the leading zero.");
+			}));
+		}
+		return code.appendTail(result).toString();
 	}
 }

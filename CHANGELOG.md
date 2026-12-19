@@ -3,6 +3,11 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.6.1 - 2026-12-19
+
+- `/playtime` commands take a format last, like the Linux `date` command: `/playtime Alex +%H:%M`.
+  `%d %H %M %S` are days, hours, minutes and seconds, `%-H` has no leading zero, `%s` is all in seconds
+
 ## 1.6.0 - 2026-12-19
 
 - `/playtime [player]`: how long you or anyone else has played, online or offline, with the AFK part

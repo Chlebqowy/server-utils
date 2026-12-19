@@ -204,6 +204,25 @@ statistic, so it includes everything from before the mod. The game doesn't recor
 are counted from 1.6.0 on. Time is AFK while a player has the `[AFK]` tag; the idle minutes before
 the tag appears count as played. Days start at midnight in the server's time zone.
 
+Every form takes a format as its last argument, written like the one of the Linux `date` command:
+
+```
+/playtime +%-d days, %-H hours    2 days, 5 hours
+/playtime Alex +%H:%M             53:03
+/playtime days no-afk Alex +%T    01:30:00 for each day
+```
+
+| Code | |
+| --- | --- |
+| `%d` `%H` `%M` `%S` | Days, hours, minutes, seconds, with at least two digits |
+| `%-d` `%-H` `%-M` `%-S` | The same without a leading zero |
+| `%R`, `%T` | `%H:%M` and `%H:%M:%S` |
+| `%s` | All of it in seconds |
+| `%%` | A `%` |
+
+The largest unit in the format takes everything above it, so no time goes missing: without `%d`,
+2 days and 5 hours are 53 hours.
+
 ## Target dummy
 
 ```
