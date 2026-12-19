@@ -22,6 +22,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/playtime ...` | all | How long you or others have played, in total or per day, with or without AFK time |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
+| `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
 | `/server-utils [section] [option] [value]` | admin | Every setting. Changes apply at once |
 | `/server-utils version [release]` | admin | The installed version and a release's changelog |
 
@@ -83,6 +84,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `invsee` | `admin` |
 | `endersee` | `admin` |
 | `dummy` | `all` |
+| `adminvote` | `admin` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
 `serverutils:command.<name>` to give a command to more players or take it from some.
@@ -159,6 +161,14 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `respawn-seconds` | `3` | A dummy that died comes back after this long, with the same armor. `0` never |
 | `death-message` | `true` | Everyone sees a dummy's death message, like a player's (the `showDeathMessages` game rule still applies) |
 | `damage-numbers` | `true` | Each hit's damage floats above the dummy, besides the action bar |
+
+### `admin-vote`
+
+| Option | Default | |
+| --- | --- | --- |
+| `percent-for` | `80` | Percent of the votes given that must be yes |
+| `min-admins` | `3` | How many admins must vote, whoever started it included. A vote can't start with fewer online |
+| `seconds` | `120` | How long a vote lasts |
 
 ## Permanent effects
 
@@ -279,6 +289,25 @@ written, the change is undone. Nothing else in the file changes, and items the g
 
 The view closes when they join, leave, die or respawn. A dead player's inventory can't be opened. Opening
 and using a view goes into the admin log.
+
+## Admin vote
+
+```
+/adminvote run <command>    runs the command if the vote passes
+/adminvote ask <text>       only a question; somebody then does it by hand
+/adminvote yes|no           or click the buttons in chat
+/adminvote cancel           stops your own vote
+/adminvote                  the current vote, or help
+```
+
+Everyone who may use `/adminvote` sees the vote in chat and can change their mind until it ends. Whoever starts it
+votes yes. It passes if `percent-for` of the votes given are yes and at least `min-admins` voted, so with 3 or 4
+votes everyone has to agree, and with 5 one can be against. It ends early once the missing votes can't
+change the result. There is one vote at a time.
+
+A command runs as the admin who started the vote, with their own permissions, so a vote can't do what they couldn't do
+alone. Typos are refused before the vote starts. If they left, the others get a button to fill the command in.
+Votes and who voted what go into the admin log.
 
 ## Chunkload
 

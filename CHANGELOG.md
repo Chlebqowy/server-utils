@@ -3,6 +3,13 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 1.7.0 - 2026-12-19
+
+- `/adminvote run <command>`: admins vote, and the command runs if it passes, as the admin who asked
+- `/adminvote ask <text>`: a vote on anything else, for somebody to do by hand
+- It passes with 80% yes if at least 3 admins vote, within 2 minutes. New config section `admin-vote`
+  with `percent-for`, `min-admins` and `seconds`, and `commands adminvote`
+
 ## 1.6.4 - 2026-12-19
 
 - `/invsee` and `/endersee` no longer duplicate or lose items when the player respawns or leaves the End while

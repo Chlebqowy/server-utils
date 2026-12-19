@@ -72,6 +72,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   `ALLOW_DAMAGE` blocks other players' melee, `AFTER_DEATH` broadcasts the death message and times the kill.
   Skin: the mannequin's `ResolvableProfile` (access widener on `setProfile`). The default is a signed MineSkin texture
   from `serverutils/dummy-skin.json`; `tools/dummy-skin/make_skin.py` rebuilds the image from the Z-Image materials.
+- Admin vote: `AdminVote`, one vote in memory, not saved. Commands only record votes; `tick` decides and runs the
+  command as its owner. Buttons carry the vote's id, so old messages can't vote on a new one.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
   `server.playerDataStorage` (access widener) and written back after every click, one shared `OfflineData` per player.
@@ -91,7 +93,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
 inventory edits; random clicks keep item counts), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
-`SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+`AdminVoteTests`, `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.

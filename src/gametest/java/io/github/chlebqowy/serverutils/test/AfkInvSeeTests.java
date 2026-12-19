@@ -96,7 +96,7 @@ public class AfkInvSeeTests {
 	}
 
 	/** Ops on the test server get level 0, so the level is given. */
-	private static void op(MinecraftServer server, NameAndId player) {
+	static void op(MinecraftServer server, NameAndId player) {
 		server.getPlayerList().op(player, Optional.of(LevelBasedPermissionSet.forLevel(PermissionLevel.ADMINS)), Optional.empty());
 	}
 

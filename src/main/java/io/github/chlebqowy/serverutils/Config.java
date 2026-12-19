@@ -33,6 +33,7 @@ public final class Config {
 		AFK("afk", "Players who don't move or do anything for a while"),
 		PLAYTIME("playtime", "How long players have played, from /playtime"),
 		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
+		ADMIN_VOTE("admin-vote", "Votes among admins with /adminvote"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
 		public final String key;
@@ -65,6 +66,7 @@ public final class Config {
 	public static final Option<Access> INVSEE_COMMAND = access("invsee", Access.ADMIN);
 	public static final Option<Access> ENDERSEE_COMMAND = access("endersee", Access.ADMIN);
 	public static final Option<Access> DUMMY_COMMAND = access("dummy", Access.ALL);
+	public static final Option<Access> ADMINVOTE_COMMAND = access("adminvote", Access.ADMIN);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");
@@ -153,6 +155,13 @@ public final class Config {
 		"Everyone sees a dummy's death message, like a player's. The showDeathMessages game rule still applies.");
 	public static final Option<Boolean> DUMMY_DAMAGE_NUMBERS = bool(Section.DUMMY, "damage-numbers", true,
 		"Show the damage of each hit floating above the dummy, besides the action bar. Only its owner sees them.");
+
+	public static final Option<Integer> VOTE_PERCENT_FOR = integer(Section.ADMIN_VOTE, "percent-for", 80, 1, 100,
+		"Percent of the votes given that must be yes.");
+	public static final Option<Integer> VOTE_MIN_ADMINS = integer(Section.ADMIN_VOTE, "min-admins", 3, 1, 100,
+		"How many admins must vote, whoever started it included. A vote can't start with fewer online.");
+	public static final Option<Integer> VOTE_SECONDS = integer(Section.ADMIN_VOTE, "seconds", 120, 10, 3600,
+		"How long a vote lasts. It ends earlier once the missing votes can't change the result.");
 
 	private Config() {
 	}
