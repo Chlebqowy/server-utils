@@ -15,14 +15,17 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 
 | Command | Who (default) | |
 | --- | --- | --- |
+| `/commands` | all | The commands of this mod that you may use |
 | `/chunkload ...` | all | Named chunkloads with limits, fake players and chests |
 | `/namecolor`, `/prefix`, `/suffix` | all | Your name color and the text before and after your name |
+| `/smallcaps <text>` | all | Turns text into ꜱᴍᴀʟʟ ᴄᴀᴘꜱ to copy |
 | `/perm-effect ...` | admin | Effects that last forever, even through death |
 | `/afk` | all | Mark yourself AFK until you do something |
 | `/playtime ...` | all | How long you or others have played, in total or per day, with or without AFK time |
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
 | `/duel <player>` | all | A fight on the spot where whoever dies keeps everything and goes back to where they started |
+| `/vanish` | admin | Seem offline while you walk around unseen |
 | `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
 | `/playervote ...` | all | The same among all players |
@@ -49,7 +52,7 @@ The first start takes the settings from an old `config/chunkload.json`.
 
 `/server-utils version` shows the installed version and its changelog, with buttons for every other
 release. Admins get the changelog once, on their first join after an update, with every release they
-skipped. Turn that off with `general changelog-on-join`. The full list is in [CHANGELOG.md](CHANGELOG.md).
+skipped. Other players get one line about `/commands` instead. Turn both off with `general changelog-on-join`. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ### Admin log
 
@@ -69,7 +72,7 @@ Over 5 MB the file moves to `server-utils-admin.1.log`.
 | --- | --- | --- |
 | `admin-permission-level` | `3` | Operator level that counts as admin |
 | `admin-log` | `true` | Write admin actions to `logs/server-utils-admin.log` |
-| `changelog-on-join` | `true` | Show admins what changed on their first join after an update |
+| `changelog-on-join` | `true` | On the first join after an update, show admins what changed and tell players about `/commands` |
 
 ### `commands`
 
@@ -77,10 +80,12 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 
 | Option | Default |
 | --- | --- |
+| `commands` | `all` |
 | `chunkload` | `all` |
 | `namecolor` | `all` |
 | `prefix` | `all` |
 | `suffix` | `all` |
+| `smallcaps` | `all` |
 | `perm-effect` | `admin` |
 | `afk` | `all` |
 | `playtime` | `all` |
@@ -90,6 +95,7 @@ Each command is `disabled`, `admin` or `all`. Disabled commands disappear for ev
 | `adminvote` | `admin` |
 | `playervote` | `all` |
 | `viewplayer` | `admin` |
+| `vanish` | `admin` |
 | `duel` | `all` |
 
 Permission mods that support the Fabric permission API can use `serverutils:admin`, and
@@ -183,6 +189,15 @@ Permission mods that support the Fabric permission API can use `serverutils:admi
 | `percent-for` | `80` | Percent of the votes given that must be yes |
 | `min-players` | `8` | How many players must vote, whoever started it included. A vote can't start with fewer online |
 | `seconds` | `120` | How long a vote lasts. It can pass earlier, but not fail earlier |
+
+### `vanish`
+
+| Option | Default | |
+| --- | --- | --- |
+| `fake-messages` | `true` | Tell everyone that a player left when they vanish, and joined when they appear |
+| `pick-up-items` | `false` | Vanished players pick up items and experience, which others see disappear |
+| `immune` | `true` | Vanished players take no damage. `/kill` and the void still work |
+| `reminder` | `true` | Keep showing you above the hotbar that you are vanished |
 
 ### `duel`
 
@@ -361,6 +376,24 @@ or in the same team. Other players and mobs can hurt you as usual. It is a draw,
 you get too far apart or one of you isn't in survival mode any more. If you both die at once, you both go back.
 Permanent effects stay on.
 
+## Vanish
+
+```
+/vanish             on or off
+/vanish on|off
+/vanish list        who is vanished
+```
+
+To everyone else, other admins included, you seem to have left: a leave message, and you are gone from the world, the tab
+list, the locator bar, `/list`, name suggestions and the server list. For players who can't vanish themselves, commands
+like `/msg` don't find you. It lasts through death, leaving and restarts: you then join, die and leave without a message.
+
+Mobs ignore you, projectiles fly through you, you make no footsteps or vibrations, don't set off pressure plates or
+tripwires, don't stop anyone from placing a block and don't count for sleeping. You earn no advancements and can't duel.
+
+What you do can still be noticed: broken and placed blocks, opened doors and chests, attacks, and a vehicle you ride.
+Chat and votes show your name. Admins with command feedback see your commands.
+
 ## View player
 
 `/viewplayer on <player>` makes you a spectator, hides you and puts you in their view. It follows them through
@@ -371,9 +404,8 @@ follow again. `/viewplayer on` with another name switches to that player.
 when you change your game mode, or on your next join if you left or the server stopped. A vehicle you sat in
 stays where it was.
 
-While viewing you are not in the tab list, other spectators can't see you, you earn no advancements and you don't
-go AFK. There is no fake leave message, chat messages still show your name, and `/list` and the player
-count in the server list still include you. Starting and stopping go into the admin log.
+While viewing you are [vanished](#vanish), so you seem offline, and you don't go AFK. Someone who is vanished can't be
+viewed. Starting and stopping go into the admin log.
 
 ## Chunkload
 
@@ -475,6 +507,12 @@ ignores the `name-colors` limits:
 Wrap prefix and suffix text in single quotes. Spaces inside the quotes are kept. Each player gets
 a personal vanilla team, saved in the world scoreboard. Leaving another team asks first: click
 [YES] or [NO], or add ` confirm-team-switch` after the value.
+
+## Small caps
+
+`/smallcaps <text>` answers with the text in ꜱᴍᴀʟʟ ᴄᴀᴘꜱ. Click it to copy, then paste it into chat, `/prefix`, a sign or
+an anvil. They are look-alike Unicode letters from the game's own font, so nobody needs a resource pack. Accents are
+dropped, since no small caps have them, and `&` codes like `&6` stay as they are.
 
 ## String dupe
 

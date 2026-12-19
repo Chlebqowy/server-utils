@@ -22,6 +22,8 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   `/server-utils version [release]`. SavedData `data/serverutils/versions.dat` keeps the version the server last ran
   and the last one each admin saw; on join admins get every release after that (or after the server's previous
   version). Each release needs a `## x.y.z - date` entry: a test checks the current version has one.
+- `CommandList`: `/commands`, what the player may use of `SUMMARIES`. Every option in section `commands` needs an entry
+  there: a test checks. `Changelog.forJoin` tells non-admins about it once per version.
 - `PlayerData`: SavedData `data/serverutils/players.dat` with per-player chunk limit and notices, delivered on join.
 - `MixinPlugin`: leaves out every `SkinsRestorer*` mixin unless the `skinsrestorer` mod is loaded or
   `-Dserverutils.skinsrestorer-patch=true` (set for `runGameTest`).
@@ -46,6 +48,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 - Name colors: `NameColors`. Personal team `nc_<UUID>` on the vanilla scoreboard. `<command> for <players>`
   (admins, `GameProfileArgument`) uses `ADMIN_RULES` and may always leave teams after confirming. `Rules` carries the
   name-colors section; `parseText`, `check` and `apply` are pure and tested directly.
+- Small caps: `SmallCaps`. `convert` is pure; its letters are all in vanilla's `nonlatin_european` and `accented` fonts.
 - Permanent effects: `PermEffects` (SavedData `data/serverutils/perm_effects.dat`: `everyone` list, and per UUID own
   effects, `excluded` effects of everyone's, and `given`, what was last applied). `apply` (join, respawn, every
   `check-ticks`, after commands) takes away `given` effects no longer wanted, then gives missing, weaker or differently
@@ -78,9 +81,13 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   command as its owner. Buttons carry the vote's id, so old messages can't vote on a new one.
 - View player: `ViewPlayer`. The way back is a persistent Fabric attachment in the viewer's player file, so it is always
   saved together with their position; `join` uses it after a leave or crash. `tick` puts the camera on only once the target
-  is tracked by the viewer, since clients ignore it before, and sends it again after `START_TRACKING`. Viewers are
-  unlisted (`mixin/ViewerTabListMixin`), not removed: chat from an unknown player disconnects clients.
-  `ServerPlayerMixin` hides them from spectators, `ViewerAdvancementsMixin` blocks advancements.
+  is tracked by the viewer, since clients ignore it before, and sends it again after `START_TRACKING`. Viewers are vanished.
+- Vanish: `Vanish`. `VANISHED` holds everyone hidden now, because of `/vanish` (persistent attachment, so it lasts through
+  rejoining and death) or `ViewPlayer`; `update` compares the two and tells the other clients. They get a player info
+  *removal*, so every later packet about the player must stay away from them: `VanishPlayerListMixin` filters joins, pings
+  and `broadcastAll` (`keepSecret`), and `ServerPlayerMixin` sends their chat unsigned, since a signed message from an unknown
+  player disconnects clients. When appearing, the info goes out before the entity. The other `Vanish*Mixin`s hide them
+  from `/list`, the server list, selectors, mobs, projectiles, triggers, sleeping and the locator bar.
 - Duel: `Duel`, requests and fights in memory, not saved. `allowDeath` (Fabric `ALLOW_DEATH`, before totems) cancels the
   death and only marks the loser; `tick` ends the duel and teleports, so never in the middle of a hit or explosion.
   Until then `allowDamage` keeps them from being hurt. `leave` ends it at once, before vanilla saves the player file.
@@ -105,7 +112,7 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
 in four directions), `ServerUtilsTests` (config command, access, name color rules, permanent effects through
 milk and respawn), `AfkInvSeeTests` (AFK tag, kicks and protection by backdating `lastActionTime`; online and offline
 inventory edits; random clicks keep item counts), `PlaytimeTests` (a new player name each run, since counts persist), `DummyTests` (visibility, armor math, arrow through and hit, death and respawn),
-`VoteTests`, `DuelTests`, `ViewPlayerTests` (mock clients must confirm chunks to track anyone), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
+`VoteTests`, `DuelTests`, `VanishTests` (reads the packets others were sent), `ViewPlayerTests` (mock clients must confirm chunks to track anyone), `SkinsRestorerTests` (stand-in `@WrapMethod` mixin, checks the profile identity, stops
 before the packet; warning switches against stand-in classes in `src/gametest/java/net/skinsrestorer`, same names
 and signatures as 15.12.6). The test world persists between runs, so tests clear their own blocks and mobs first.
 Config changes in tests are global while tests run side by side: change only options other tests don't read.

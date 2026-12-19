@@ -23,11 +23,14 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 		Config.load();
 		ChunkloadManager.registerTicketType();
 		ViewPlayer.init();
+		Vanish.init();
 
 		CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> {
 			ConfigCommand.register(dispatcher);
+			CommandList.register(dispatcher);
 			ChunkloadCommand.register(dispatcher);
 			NameColors.register(dispatcher, context);
+			SmallCaps.register(dispatcher);
 			PermEffectCommand.register(dispatcher, context);
 			Afk.register(dispatcher);
 			Playtime.register(dispatcher);
@@ -36,6 +39,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Votes.register(dispatcher);
 			ViewPlayer.register(dispatcher);
 			Duel.register(dispatcher);
+			Vanish.register(dispatcher);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			Changelog.onServerStart(server);
@@ -48,10 +52,12 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Votes.clear();
 			ViewPlayer.clear();
 			Duel.clear();
+			Vanish.clear();
 		});
 		ServerPlayerEvents.LEAVE.register(Afk::leave);
 		ServerPlayerEvents.LEAVE.register(ViewPlayer::leave);
 		ServerPlayerEvents.LEAVE.register(Duel::leave);
+		ServerPlayerEvents.LEAVE.register(Vanish::leave);
 		EntityTrackingEvents.START_TRACKING.register(ViewPlayer::startTracking);
 		ServerEntityEvents.ENTITY_LOAD.register(Dummies::onLoad);
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> Dummies.onUnload(entity));
@@ -69,11 +75,13 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Votes.tick(server);
 			ViewPlayer.tick(server);
 			Duel.tick(server);
+			Vanish.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
 		ServerPlayerEvents.JOIN.register(player -> {
 			InvSee.join(player);
 			ViewPlayer.join(player);
+			Vanish.join(player);
 			PermEffects.apply(player);
 			PlayerData.deliverNotices(player);
 			Changelog.onJoin(player);

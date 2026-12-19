@@ -190,7 +190,7 @@ public final class Afk {
 	private static void announce(ServerPlayer player, boolean afk) {
 		refreshTabName(player);
 		MutableComponent message = Component.literal(player.getGameProfile().name() + (afk ? " is now AFK." : " is no longer AFK.")).withStyle(COLOR);
-		if (Config.AFK_ANNOUNCE.get()) {
+		if (Config.AFK_ANNOUNCE.get() && !Vanish.isVanished(player)) {
 			player.level().getServer().getPlayerList().broadcastSystemMessage(message, false);
 		} else {
 			player.sendSystemMessage(Component.literal(afk ? "You are now AFK." : "You are no longer AFK.").withStyle(COLOR));

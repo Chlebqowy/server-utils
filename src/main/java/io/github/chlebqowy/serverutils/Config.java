@@ -35,6 +35,7 @@ public final class Config {
 		DUMMY("dummy", "Target dummies from /dummy, only seen by their owner"),
 		ADMIN_VOTE("admin-vote", "Votes among admins with /adminvote"),
 		PLAYER_VOTE("player-vote", "Votes among all players with /playervote"),
+		VANISH("vanish", "Players who seem offline, with /vanish or while using /viewplayer"),
 		DUEL("duel", "Duels between two players with /duel"),
 		SKINSRESTORER("skinsrestorer", "Only used when the SkinsRestorer mod is installed");
 
@@ -54,14 +55,16 @@ public final class Config {
 	public static final Option<Integer> ADMIN_LEVEL = integer(Section.GENERAL, "admin-permission-level", 3, 1, 4,
 		"Operator level that counts as admin. Admins can use /server-utils and manage everyone's chunkloads.");
 	public static final Option<Boolean> CHANGELOG_ON_JOIN = bool(Section.GENERAL, "changelog-on-join", true,
-		"Show admins what changed when they first join after an update, every skipped release included.");
+		"When someone first joins after an update, show admins what changed, every skipped release included, and tell players about /commands.");
 	public static final Option<Boolean> ADMIN_LOG = bool(Section.GENERAL, "admin-log", true,
 		"Write admin actions to logs/server-utils-admin.log: config, permanent effects, other players' chunkloads and name colors.");
 
+	public static final Option<Access> COMMANDS_COMMAND = access("commands", Access.ALL);
 	public static final Option<Access> CHUNKLOAD_COMMAND = access("chunkload", Access.ALL);
 	public static final Option<Access> NAMECOLOR_COMMAND = access("namecolor", Access.ALL);
 	public static final Option<Access> PREFIX_COMMAND = access("prefix", Access.ALL);
 	public static final Option<Access> SUFFIX_COMMAND = access("suffix", Access.ALL);
+	public static final Option<Access> SMALLCAPS_COMMAND = access("smallcaps", Access.ALL);
 	public static final Option<Access> PERM_EFFECT_COMMAND = access("perm-effect", Access.ADMIN);
 	public static final Option<Access> AFK_COMMAND = access("afk", Access.ALL);
 	public static final Option<Access> PLAYTIME_COMMAND = access("playtime", Access.ALL);
@@ -71,6 +74,7 @@ public final class Config {
 	public static final Option<Access> ADMINVOTE_COMMAND = access("adminvote", Access.ADMIN);
 	public static final Option<Access> PLAYERVOTE_COMMAND = access("playervote", Access.ALL);
 	public static final Option<Access> VIEWPLAYER_COMMAND = access("viewplayer", Access.ADMIN);
+	public static final Option<Access> VANISH_COMMAND = access("vanish", Access.ADMIN);
 	public static final Option<Access> DUEL_COMMAND = access("duel", Access.ALL);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
@@ -174,6 +178,15 @@ public final class Config {
 		"How many players must vote, whoever started it included. A vote can't start with fewer online.");
 	public static final Option<Integer> PLAYER_VOTE_SECONDS = integer(Section.PLAYER_VOTE, "seconds", 120, 10, 3600,
 		"How long a vote lasts. It passes earlier once the missing votes can't change that, but only fails when time is up.");
+
+	public static final Option<Boolean> VANISH_FAKE_MESSAGES = bool(Section.VANISH, "fake-messages", true,
+		"Tell everyone that a player left when they vanish, and that they joined when they appear.");
+	public static final Option<Boolean> VANISH_PICK_UP_ITEMS = bool(Section.VANISH, "pick-up-items", false,
+		"Vanished players pick up items and experience, which others see disappear.");
+	public static final Option<Boolean> VANISH_IMMUNE = bool(Section.VANISH, "immune", true,
+		"Vanished players take no damage. /kill and the void still work.");
+	public static final Option<Boolean> VANISH_REMINDER = bool(Section.VANISH, "reminder", true,
+		"Keep showing you above the hotbar that you are vanished.");
 
 	public static final Option<Integer> DUEL_REQUEST_SECONDS = integer(Section.DUEL, "request-seconds", 60, 5, 600,
 		"How long a duel request can be accepted.");

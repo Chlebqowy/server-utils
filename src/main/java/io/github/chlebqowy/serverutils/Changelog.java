@@ -28,7 +28,7 @@ import net.minecraft.world.level.saveddata.SavedDataType;
 /**
  * The installed version and {@code CHANGELOG.md}, which the build puts in the jar. Admins get the releases they haven't
  * seen when they join: since the version they last saw, or for admins who never saw one, since the version the server
- * ran before this start. Server thread only.
+ * ran before this start. Other players are only told about {@code /commands}, once per version. Server thread only.
  */
 public final class Changelog {
 	private static final String RESOURCE = "/serverutils/CHANGELOG.md";
@@ -170,11 +170,13 @@ public final class Changelog {
 	}
 
 	/**
-	 * What an admin hasn't seen yet, as one message, and marks it seen. Empty when there is nothing new, for non-admins,
-	 * and when {@code general changelog-on-join} is off.
+	 * What an admin hasn't seen yet, or for others that there is /commands, as one message, and marks it seen. Empty when
+	 * there is nothing new and when {@code general changelog-on-join} is off.
+	 *
+	 * @param commands whether they may use /commands
 	 */
-	public static Optional<Component> forJoin(MinecraftServer server, UUID player, boolean admin) {
-		if (!admin || !Config.CHANGELOG_ON_JOIN.get()) {
+	public static Optional<Component> forJoin(MinecraftServer server, UUID player, boolean admin, boolean commands) {
+		if (!admin && !commands || !Config.CHANGELOG_ON_JOIN.get()) {
 			return Optional.empty();
 		}
 		Seen seen = Seen.get(server);
@@ -185,6 +187,11 @@ public final class Changelog {
 		}
 		seen.byPlayer.put(player, current);
 		seen.setDirty();
+		if (!admin) {
+			return Optional.of(ModCommands.title(last.isPresent() ? "This server's extra commands were updated. " : "This server has extra commands. ")
+				.append(CommandList.button())
+				.append(Component.literal(" or type /" + CommandList.NAME).withStyle(ChatFormatting.GRAY)));
+		}
 		List<Release> unseen = since(last.or(() -> previousServerVersion));
 		if (unseen.isEmpty()) {
 			return Optional.empty();
@@ -199,15 +206,17 @@ public final class Changelog {
 		for (Release release : unseen) {
 			message.append("\n").append(describe(release));
 		}
-		return Optional.of(message.append("\n").append(ModCommands.button("All releases", ConfigCommand.NAME + " version", true)));
+		message.append("\n").append(ModCommands.button("All releases", ConfigCommand.NAME + " version", true));
+		return Optional.of(commands ? message.append(" ").append(CommandList.button()) : message);
 	}
 
 	static void onJoin(ServerPlayer player) {
-		forJoin(player.level().getServer(), player.getUUID(), ModCommands.isAdmin(player.createCommandSourceStack()))
+		forJoin(player.level().getServer(), player.getUUID(), ModCommands.isAdmin(player.createCommandSourceStack()),
+				ModCommands.allows(player.createCommandSourceStack(), Config.COMMANDS_COMMAND))
 			.ifPresent(player::sendSystemMessage);
 	}
 
-	/** Saved in {@code data/serverutils/versions.dat}: the version the server last ran, and the last one each admin saw. */
+	/** Saved in {@code data/serverutils/versions.dat}: the version the server last ran, and the last one each player saw or was told about. */
 	public static final class Seen extends SavedData {
 		private static final Codec<Seen> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Codec.STRING.optionalFieldOf("server_version").forGetter(seen -> seen.serverVersion),

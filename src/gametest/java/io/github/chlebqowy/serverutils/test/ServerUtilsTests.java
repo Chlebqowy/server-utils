@@ -4,13 +4,16 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import io.github.chlebqowy.serverutils.Changelog;
+import io.github.chlebqowy.serverutils.CommandList;
 import io.github.chlebqowy.serverutils.Config;
 import io.github.chlebqowy.serverutils.NameColors;
+import io.github.chlebqowy.serverutils.SmallCaps;
 import io.github.chlebqowy.serverutils.test.ChunkloadTests.User;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.commands.CommandBuildContext;
@@ -219,18 +222,50 @@ public class ServerUtilsTests {
 
 		MinecraftServer server = h.getLevel().getServer();
 		UUID id = UUID.randomUUID();
-		h.assertTrue(Changelog.forJoin(server, id, false).isEmpty(), "not for players");
+		h.assertTrue(Changelog.forJoin(server, id, false, false).isEmpty(), "nothing for players without /commands");
+		String told = Changelog.forJoin(server, id, false, true).orElseThrow().getString();
+		h.assertTrue(told.contains("/commands") && !told.contains(version), "players are only told about /commands: " + told);
+		h.assertTrue(Changelog.forJoin(server, id, false, true).isEmpty(), "once per version");
 		Changelog.Seen.get(server).setSeen(id, "1.2.0");
 		Config.CHANGELOG_ON_JOIN.set(false);
-		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "turned off");
+		h.assertTrue(Changelog.forJoin(server, id, true, true).isEmpty(), "turned off");
 		Config.CHANGELOG_ON_JOIN.set(true);
-		String text = Changelog.forJoin(server, id, true).orElseThrow().getString();
+		String text = Changelog.forJoin(server, id, true, true).orElseThrow().getString();
 		h.assertTrue(text.startsWith("Chlebqowy Server Utils was updated from 1.2.0 to " + version) && text.contains("\n1.3.0")
-			&& text.contains("\n" + version) && !text.contains("Admin log in"), "skipped releases, not older ones: " + text);
-		h.assertTrue(Changelog.forJoin(server, id, true).isEmpty(), "only once");
-		h.assertTrue(Changelog.forJoin(server, UUID.randomUUID(), true).map(Component::getString)
+			&& text.contains("\n" + version) && text.endsWith("[Your commands]") && !text.contains("Admin log in"), "skipped releases, not older ones: " + text);
+		h.assertTrue(Changelog.forJoin(server, id, true, true).isEmpty(), "only once");
+		h.assertTrue(Changelog.forJoin(server, UUID.randomUUID(), true, true).map(Component::getString)
 			.map(first -> first.startsWith("Chlebqowy Server Utils ") && !first.contains("\n1.3.0")).orElse(true),
 			"a new admin gets only what changed since the server's previous version");
+		h.succeed();
+	}
+
+	@GameTest
+	public void commandListShowsOnlyYours(GameTestHelper h) {
+		h.assertTrue(CommandList.SUMMARIES.keySet().equals(Set.copyOf(Config.Section.COMMANDS.options())), "every command is described");
+		User player = new User(h, "listPlayer", PermissionLevel.ALL);
+		player.run("commands");
+		String list = player.lastReply();
+		h.assertTrue(list.contains("\n/commands - ") && list.contains("\n/duel - ") && list.contains("\n/chunkload - "), "player: " + list);
+		h.assertTrue(!list.contains("/viewplayer") && !list.contains("/server-utils"), "no admin commands: " + list);
+		User admin = ChunkloadTests.admin(h, "listAdmin");
+		admin.run("commands");
+		h.assertTrue(admin.lastReply().contains("\n/viewplayer - ") && admin.lastReply().contains("\n/server-utils - "), "admin: " + admin.lastReply());
+		h.succeed();
+	}
+
+	@GameTest
+	public void smallCaps(GameTestHelper h) {
+		String all = SmallCaps.convert("The quick brown fox jumps over the lazy DOG");
+		h.assertTrue(all.equals("ᴛʜᴇ ǫᴜɪᴄᴋ ʙʀᴏᴡɴ ꜰᴏx ᴊᴜᴍᴘꜱ ᴏᴠᴇʀ ᴛʜᴇ ʟᴀᴢʏ ᴅᴏɢ"), all);
+		String polish = SmallCaps.convert("Żółw, 100%! 😀");
+		h.assertTrue(polish.equals("ᴢᴏʟᴡ, 100%! 😀"), "accents dropped, the rest kept: " + polish);
+		String codes = SmallCaps.convert("&6&lVip R&D &");
+		h.assertTrue(codes.equals("&6&lᴠɪᴘ ʀ&ᴅ &"), "formatting codes kept: " + codes);
+		h.assertTrue(SmallCaps.describe(all).getStyle().getClickEvent().equals(new ClickEvent.CopyToClipboard(all)), "copies it");
+		User player = new User(h, "capsPlayer", PermissionLevel.ALL);
+		player.run("smallcaps Hello there");
+		h.assertTrue(player.lastReply().equals("ʜᴇʟʟᴏ ᴛʜᴇʀᴇ [Copy]"), player.lastReply());
 		h.succeed();
 	}
 }

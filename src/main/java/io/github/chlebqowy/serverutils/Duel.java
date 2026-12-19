@@ -166,7 +166,7 @@ public final class Duel {
 			throw ModCommands.error(targetName + " is already in a duel.");
 		}
 		if (!canFight(player)) {
-			throw ModCommands.error("You have to be alive and in survival mode.");
+			throw ModCommands.error("You have to be alive, visible and in survival mode.");
 		}
 		if (!canFight(target)) {
 			throw ModCommands.error(targetName + " can't duel right now.");
@@ -177,7 +177,7 @@ public final class Duel {
 	}
 
 	private static boolean canFight(ServerPlayer player) {
-		return player.isAlive() && player.gameMode().isSurvival() && !player.getAbilities().invulnerable && !ViewPlayer.isAway(player);
+		return player.isAlive() && player.gameMode().isSurvival() && !player.getAbilities().invulnerable && !ViewPlayer.isAway(player) && !Vanish.isVanished(player);
 	}
 
 	private static boolean tooFar(ServerPlayer a, ServerPlayer b) {

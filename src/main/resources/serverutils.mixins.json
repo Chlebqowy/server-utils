@@ -23,8 +23,17 @@
 		"SkinsRestorerOutdatedWarningMixin",
 		"SkinsRestorerUpdateBannerMixin",
 		"TripWireHookBlockMixin",
-		"ViewerAdvancementsMixin",
-		"ViewerTabListMixin"
+		"VanishAdvancementsMixin",
+		"VanishEntityMixin",
+		"VanishLeaveMessageMixin",
+		"VanishListCommandMixin",
+		"VanishLivingMixin",
+		"VanishPlayerListMixin",
+		"VanishPlayerMixin",
+		"VanishSelectorMixin",
+		"VanishServerStatusMixin",
+		"VanishSleepMixin",
+		"VanishTabListMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

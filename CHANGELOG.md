@@ -3,6 +3,18 @@
 Shown in game by `/server-utils version`, and to admins on their first join after an update.
 Each release is a `## <version> - <date>` heading with `- ` lines; a line may continue indented.
 
+## 2.0.0 - 2026-12-19
+
+- `/vanish`: you seem offline while you walk around unseen. Everyone is told that you left, and you are gone from the
+  world, the tab list, `/list`, name suggestions and the server list. Mobs, arrows, pressure plates and sleeping
+  players don't notice you. It lasts through death and rejoining until you use `/vanish` again
+- `/viewplayer` vanishes you the same way. Before, you still showed up in `/list`, the server list and name suggestions
+- `/commands`: everyone can list the commands of this mod that they may use. Players are told about it on their first
+  join after an update, admins get a button for it with these notes
+- `/smallcaps <text>` turns text into ꜱᴍᴀʟʟ ᴄᴀᴘꜱ that you copy with a click, like for `/prefix` or a sign
+- New config section `vanish` with `fake-messages`, `pick-up-items`, `immune` and `reminder`, and options
+  `commands vanish` (admins only by default), `commands commands` and `commands smallcaps`
+
 ## 1.10.0 - 2026-12-19
 
 - `/playervote run <command>` and `/playervote ask <text>`: votes among all players, like `/adminvote`. They pass

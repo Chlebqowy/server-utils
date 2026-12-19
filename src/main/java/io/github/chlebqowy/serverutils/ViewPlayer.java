@@ -7,7 +7,6 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +20,6 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -35,8 +33,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code /viewplayer on <player>} hides you, makes you a spectator and shows what they see, through deaths, teleports and
- * dimensions. {@code off} puts you back where you were, in your old game mode. The way back is saved in your own player
+ * {@code /viewplayer on <player>} makes you vanish as if you left, a spectator who sees what they see, through deaths,
+ * teleports and dimensions. {@code off} puts you back where you were, in your old game mode. The way back is saved in your own player
  * file, so it can't get out of step with your position: whoever leaves while viewing is put back when they join.
  * Server thread only.
  */
@@ -87,7 +85,7 @@ public final class ViewPlayer {
 		dispatcher.register(literal("viewplayer").requires(source -> ModCommands.allows(source, Config.VIEWPLAYER_COMMAND))
 			.executes(c -> {
 				MutableComponent help = ModCommands.title("View player");
-				ModCommands.helpLine(help, "viewplayer on <player>", "Hide, and see what they see");
+				ModCommands.helpLine(help, "viewplayer on <player>", "Vanish, and see what they see");
 				ModCommands.helpLine(help, "viewplayer off", "Back to where you were");
 				c.getSource().sendSuccess(() -> help, false);
 				return 1;
@@ -104,7 +102,7 @@ public final class ViewPlayer {
 			})));
 	}
 
-	/** Viewers are left out of the tab list, and other spectators can't see them either. */
+	/** Viewers are vanished, see {@link Vanish}. */
 	public static boolean isViewing(UUID player) {
 		return VIEWERS.containsKey(player);
 	}
@@ -118,8 +116,8 @@ public final class ViewPlayer {
 		if (viewer == target) {
 			throw ModCommands.error("You can't view yourself.");
 		}
-		// Two viewers following each other would go nowhere.
-		if (isViewing(target.getUUID())) {
+		// Their clients aren't told about vanished players, and two viewers following each other would go nowhere.
+		if (Vanish.isVanished(target)) {
 			throw ModCommands.error(target.getGameProfile().name() + " can't be viewed right now.");
 		}
 		if (viewer.isDeadOrDying()) {
@@ -132,9 +130,8 @@ public final class ViewPlayer {
 		}
 		Session session = new Session(target);
 		VIEWERS.put(viewer.getUUID(), session);
-		updateTabList(viewer);
 		viewer.setGameMode(GameType.SPECTATOR);
-		refreshVisibility(viewer);
+		Vanish.update(viewer);
 		AdminLog.log(viewer.getGameProfile().name(), "started viewing " + session.targetName);
 		viewer.sendSystemMessage(Component.literal("Viewing " + session.targetName + ". ").withStyle(ChatFormatting.GRAY)
 			.append(ModCommands.button("Stop", "viewplayer off", true)));
@@ -143,8 +140,8 @@ public final class ViewPlayer {
 
 	private static void stop(ServerPlayer viewer, String message) {
 		Session session = VIEWERS.remove(viewer.getUUID());
+		Vanish.update(viewer);
 		goBack(viewer);
-		updateTabList(viewer);
 		refreshVisibility(viewer);
 		if (session != null) {
 			AdminLog.log(viewer.getGameProfile().name(), "stopped viewing " + session.targetName);
@@ -177,16 +174,6 @@ public final class ViewPlayer {
 		viewer.removeAttached(WAY_BACK);
 	}
 
-	/** Others keep knowing the player, only not in the list: a chat message from an unknown player disconnects clients. */
-	private static void updateTabList(ServerPlayer viewer) {
-		var packet = new ClientboundPlayerInfoUpdatePacket(EnumSet.of(ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED), List.of(viewer));
-		for (ServerPlayer player : viewer.level().getServer().getPlayerList().getPlayers()) {
-			if (player != viewer) {
-				player.connection.send(packet);
-			}
-		}
-	}
-
 	private static void refreshVisibility(ServerPlayer viewer) {
 		viewer.level().getChunkSource().move(viewer);
 	}
@@ -209,7 +196,7 @@ public final class ViewPlayer {
 
 	private static void follow(MinecraftServer server, ServerPlayer viewer, Session session) {
 		ServerPlayer target = server.getPlayerList().getPlayer(session.target);
-		if (target == null) {
+		if (target == null || Vanish.isVanished(target)) {
 			stop(viewer, session.targetName + " left, so you are back.");
 			return;
 		}

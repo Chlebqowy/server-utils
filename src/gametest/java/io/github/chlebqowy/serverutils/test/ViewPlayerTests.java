@@ -5,8 +5,11 @@ import static io.github.chlebqowy.serverutils.test.AfkInvSeeTests.mockPlayer;
 import static io.github.chlebqowy.serverutils.test.AfkInvSeeTests.op;
 import static io.github.chlebqowy.serverutils.test.AfkInvSeeTests.run;
 
+import io.github.chlebqowy.serverutils.Vanish;
 import io.github.chlebqowy.serverutils.ViewPlayer;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -14,7 +17,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.Identifier;
@@ -22,6 +29,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.GameType;
@@ -48,8 +56,46 @@ public class ViewPlayerTests {
 		h.assertTrue(!ViewPlayer.isViewing(viewer.getUUID()) && !ViewPlayer.isAway(viewer) && listed(viewer), when + ": visible again");
 	}
 
+	/** How others' clients see it: the packets they were sent since the last call. */
+	static List<Object> received(ServerPlayer player) {
+		try {
+			Field connection = ServerCommonPacketListenerImpl.class.getDeclaredField("connection");
+			connection.setAccessible(true);
+			Field channel = Connection.class.getDeclaredField("channel");
+			channel.setAccessible(true);
+			EmbeddedChannel sent = (EmbeddedChannel) channel.get(connection.get(player.connection));
+			sent.flush();
+			var messages = sent.outboundMessages();
+			List<Object> packets = new ArrayList<>();
+			for (Object message : messages) {
+				if (message instanceof ClientboundBundlePacket bundle) {
+					bundle.subPackets().forEach(packets::add);
+				} else {
+					packets.add(message);
+				}
+			}
+			messages.clear();
+			return packets;
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+	}
+
+	static boolean told(List<Object> packets, String text) {
+		return packets.stream().anyMatch(packet -> packet instanceof ClientboundSystemChatPacket chat && chat.content().getString().equals(text));
+	}
+
+	static boolean introduced(List<Object> packets, ServerPlayer player) {
+		return packets.stream().anyMatch(packet -> packet instanceof ClientboundPlayerInfoUpdatePacket info
+			&& info.newEntries().stream().anyMatch(entry -> entry.profileId().equals(player.getUUID())));
+	}
+
+	static boolean online(MinecraftServer server, ServerPlayer player) {
+		return List.of(server.getPlayerNames()).contains(player.getGameProfile().name());
+	}
+
 	/** Joins with the saved player file, like a real login. */
-	private static ServerPlayer rejoin(MinecraftServer server, ServerPlayer old) {
+	static ServerPlayer rejoin(MinecraftServer server, ServerPlayer old) {
 		var cookie = CommonListenerCookie.createInitial(old.getGameProfile(), false);
 		ServerPlayer player = new ServerPlayer(server, server.overworld(), cookie.gameProfile(), cookie.clientInformation());
 		player.load(TagValueInput.create(ProblemReporter.DISCARDING, server.registryAccess(),
@@ -78,13 +124,32 @@ public class ViewPlayerTests {
 				h.assertTrue(fails(viewer[0], PermissionLevel.ADMINS, "viewplayer on viewAdmin"), "not yourself");
 				h.assertTrue(fails(viewer[0], PermissionLevel.ADMINS, "viewplayer off"), "not viewing yet");
 
+				run(target[0], PermissionLevel.ALL, "msg viewAdmin hello");
+				h.assertTrue(online(server, viewer[0]), "online before");
 				run(viewer[0], PermissionLevel.ADMINS, "viewplayer on viewTarget");
+				h.assertTrue(!online(server, viewer[0]) && online(server, target[0]), "no name suggestion");
+				h.assertTrue(server.getPlayerCount() == server.getPlayerList().getPlayerCount() - Vanish.names().size(), "not counted");
+				h.assertTrue(fails(target[0], PermissionLevel.ALL, "msg viewAdmin hello"), "players can't find them");
+				run(target[0], PermissionLevel.ADMINS, "msg viewAdmin hello");
+				run(viewer[0], PermissionLevel.ADMINS, "msg viewTarget hello");
 				h.assertTrue(viewer[0].isSpectator() && !listed(viewer[0]) && listed(target[0]), "hidden spectator");
 				h.assertTrue(fails(target[0], PermissionLevel.ADMINS, "viewplayer on viewAdmin"), "no viewing in circles");
 			})
 			.thenWaitUntil(() -> {
 				receiveChunks(viewer[0], target[0]);
 				h.assertTrue(viewer[0].getCamera() == target[0], "camera on them, far away");
+			})
+			.thenExecute(() -> {
+				List<Object> packets = received(target[0]);
+				h.assertTrue(told(packets, "viewAdmin left the game") && packets.stream().anyMatch(packet ->
+					packet instanceof ClientboundPlayerInfoRemovePacket remove && remove.profileIds().contains(viewer[0].getUUID())), "seems to leave");
+				h.assertTrue(packets.stream().noneMatch(packet -> packet instanceof ClientboundPlayerChatPacket chat
+					&& chat.sender().equals(viewer[0].getUUID())), "no signed chat from someone unknown");
+
+				ServerPlayer late = mockPlayer(h, "viewLate");
+				List<Object> first = received(late);
+				h.assertTrue(introduced(first, target[0]) && !introduced(first, viewer[0]), "whoever joins later isn't told");
+				server.getPlayerList().remove(late);
 			})
 			.thenExecute(() -> viewer[0].setShiftKeyDown(true))
 			.thenIdle(5)
@@ -128,6 +193,9 @@ public class ViewPlayerTests {
 			.thenExecute(() -> {
 				run(viewer[0], PermissionLevel.ADMINS, "viewplayer off");
 				isBack(h, viewer[0], start, "off");
+				h.assertTrue(online(server, viewer[0]) && !Vanish.isVanished(viewer[0]), "online again");
+				List<Object> packets = received(target[0]);
+				h.assertTrue(told(packets, "viewAdmin joined the game") && introduced(packets, viewer[0]), "seems to join");
 				h.assertTrue(Math.abs(viewer[0].getYRot() - 30) < 0.01, "looking the same way");
 
 				// Cut off while viewing, in another dimension.
