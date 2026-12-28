@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.MoverType;
@@ -28,11 +29,12 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code /boatmobile}: ten boats riding each other, for {@link #OWNER} alone. The owner sits in the bottom one, which is
- * fast, climbs full blocks and flies, or jumps after {@code /boatmobile land}.
+ * {@code /boatmobile}: ten boats riding each other, for {@link #OWNER} alone. The owner sits in the top one and drives
+ * the bottom one, which is fast, climbs full blocks and flies, or jumps after {@code /boatmobile land}.
  *
- * <p>Clients simulate a boat whose first passenger is a player, with vanilla's speed and no steps. So the second boat
- * always stays the first passenger: the owner's client then only follows, and the server drives by the keys it is sent.
+ * <p>Clients steer a boat whose first passenger is a player themselves, which would turn the top boat and the owner's view.
+ * So an empty display entity always stays its first passenger: the owner's client then only follows, and the server drives
+ * by the keys it is sent.
  * To clients they are normal oak boats. They are never saved, since they would come back as normal ones.
  */
 public final class Boatmobile {
@@ -97,6 +99,10 @@ public final class Boatmobile {
 			}
 			stack.add(boat);
 		}
+		StackedBoat top = stack.getLast();
+		Display.ItemDisplay placeholder = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
+		placeholder.setPos(top.position());
+		placeholder.startRiding(top, true, false);
 		if (!level.tryAddFreshEntityWithPassengers(stack.getFirst())) {
 			throw ModCommands.error("The boatmobile couldn't be made here.");
 		}
@@ -144,7 +150,7 @@ public final class Boatmobile {
 		}
 
 		private @Nullable ServerPlayer driver() {
-			for (Entity passenger : getPassengers()) {
+			for (Entity passenger : stack.getLast().getPassengers()) {
 				if (passenger instanceof ServerPlayer player) {
 					return player;
 				}
@@ -204,7 +210,7 @@ public final class Boatmobile {
 			return 1.01F; // A full block, with room for rounding
 		}
 
-		/** Vanilla puts players first. See {@link Boatmobile} for why the boat has to be. */
+		/** Vanilla puts players first. See {@link Boatmobile} for why the display has to be. */
 		@Override
 		protected void addPassenger(Entity passenger) {
 			super.addPassenger(passenger);
@@ -214,13 +220,13 @@ public final class Boatmobile {
 
 		@Override
 		protected boolean canAddPassenger(Entity passenger) {
-			return isBottom() && isOwner(passenger) && driver() == null;
+			return stack.getLast() == this && isOwner(passenger) && driver() == null;
 		}
 
-		/** The boats overlap, so the owner may click any of them to get into the bottom one. No leads either. */
+		/** The boats overlap, so the owner may click any of them to get into the top one. No leads either. */
 		@Override
 		public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
-			return !player.isSecondaryUseActive() && player.startRiding(stack.getFirst()) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+			return !player.isSecondaryUseActive() && player.startRiding(stack.getLast()) ? InteractionResult.SUCCESS : InteractionResult.PASS;
 		}
 
 		/** Water would throw out the driver and the other boats. */
@@ -240,7 +246,13 @@ public final class Boatmobile {
 
 		@Override
 		public void remove(RemovalReason reason) {
+			List<Entity> passengers = getPassengers();
 			super.remove(reason);
+			for (Entity passenger : passengers) {
+				if (!(passenger instanceof Player) && !passenger.isRemoved()) {
+					passenger.discard();
+				}
+			}
 			for (StackedBoat boat : stack) {
 				if (!boat.isRemoved()) {
 					boat.discard();

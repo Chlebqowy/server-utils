@@ -69,6 +69,8 @@ public class BoatmobileTests {
 		keepLoaded(level, start, true);
 		road(level, start, Blocks.STONE.defaultBlockState());
 		StackedBoat[] bottom = new StackedBoat[1];
+		StackedBoat[] top = new StackedBoat[1];
+		Entity[] placeholder = new Entity[1];
 		Vec3[] before = new Vec3[1];
 		double[] fastest = new double[1];
 		h.startSequence()
@@ -84,20 +86,24 @@ public class BoatmobileTests {
 				h.assertTrue(boats(level).size() == Boatmobile.BOATS, "ten boats, the old ones replaced: " + boats(level).size());
 				bottom[0] = (StackedBoat) boats(level).getFirst().getRootVehicle();
 				int height = 1;
-				for (Entity boat = bottom[0]; !boat.getPassengers().isEmpty(); boat = boat.getFirstPassenger()) {
-					h.assertTrue(boat.getPassengers().size() == 1, "one on each");
+				top[0] = bottom[0];
+				while (top[0].getFirstPassenger() instanceof StackedBoat above) {
+					h.assertTrue(top[0].getPassengers().size() == 1, "one on each");
+					top[0] = above;
 					height++;
 				}
+				placeholder[0] = top[0].getFirstPassenger();
 				h.assertTrue(height == Boatmobile.BOATS, "all in one stack: " + height);
 
 				StackedBoat second = (StackedBoat) bottom[0].getFirstPassenger();
 				bottom[0].interact(other, InteractionHand.MAIN_HAND, Vec3.ZERO);
-				h.assertTrue(!other.isPassenger() && !other.startRiding(second), "nobody else gets in");
+				h.assertTrue(!other.isPassenger() && !other.startRiding(top[0]), "nobody else gets in");
 				h.assertTrue(!bottom[0].hurtServer(level, other.damageSources().playerAttack(other), 100) && !bottom[0].isRemoved(), "or breaks it");
-				h.assertTrue(!owner.startRiding(second), "only the bottom one");
+				h.assertTrue(!owner.startRiding(second) && !owner.startRiding(bottom[0]), "only the top one");
 				second.interact(owner, InteractionHand.MAIN_HAND, Vec3.ZERO);
-				h.assertTrue(owner.getVehicle() == bottom[0], "in the bottom one");
-				h.assertTrue(bottom[0].getFirstPassenger() == second && bottom[0].getControllingPassenger() == null, "the client doesn't take over");
+				h.assertTrue(owner.getVehicle() == top[0], "in the top one");
+				h.assertTrue(top[0].getFirstPassenger() == placeholder[0] && top[0].getControllingPassenger() == null
+					&& bottom[0].getControllingPassenger() == null, "the client doesn't take over");
 				h.assertTrue(!bottom[0].shouldBeSaved() && !bottom[0].hasExactlyOnePlayerPassenger(), "never saved");
 				owner.setLastClientInput(keys(true, false, false));
 				before[0] = bottom[0].position();
@@ -112,7 +118,7 @@ public class BoatmobileTests {
 			.thenExecute(() -> {
 				h.assertTrue(fastest[0] > 1.35 && fastest[0] < 1.55, "about 30 blocks per second: " + fastest[0] * 20);
 				h.assertTrue(bottom[0].getZ() > start.getZ() + LENGTH / 2.0, "over the step: " + bottom[0].position());
-				h.assertTrue(owner.getVehicle() == bottom[0] && owner.distanceTo(bottom[0]) < 2, "with its driver");
+				h.assertTrue(owner.getVehicle() == top[0] && owner.distanceTo(top[0]) < 2 && top[0].getY() > bottom[0].getY() + 1.5, "with its driver");
 				bottom[0].setPos(start.getX() + 0.5, HEIGHT, start.getZ() + 5);
 				owner.setLastClientInput(keys(false, true, false));
 			})
@@ -163,7 +169,7 @@ public class BoatmobileTests {
 				run(owner, PermissionLevel.ALL, "boatmobile fly");
 				owner.stopRiding();
 				bottom[0].hurtServer(level, owner.damageSources().playerAttack(owner), 1);
-				h.assertTrue(boats(level).isEmpty(), "one hit of the owner removes all of it");
+				h.assertTrue(boats(level).isEmpty() && placeholder[0].isRemoved(), "one hit of the owner removes all of it");
 
 				run(owner, PermissionLevel.ALL, "boatmobile");
 				boats(level).getFirst().interact(owner, InteractionHand.MAIN_HAND, Vec3.ZERO);

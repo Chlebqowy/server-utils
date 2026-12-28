@@ -386,7 +386,7 @@ Permanent effects stay on.
 ## Boatmobile
 
 `/boatmobile` puts ten oak boats riding each other in front of you, replacing your last ones. Only the player named
-`Chlebqowy` can use it or get in, and only into the bottom boat; clicking any of them does that.
+`Chlebqowy` can use it or get in, and only into the top boat; clicking any of them does that.
 
 It goes where you look with the movement keys, at 30 blocks per second, and climbs full blocks. Jump takes off, then it
 stays at its height: hold jump to go up and sprint to go down, and landing makes it drive again. Sneak gets out.
