@@ -83,7 +83,7 @@ public class BoatmobileTests {
 				h.assertTrue(fails(other, PermissionLevel.OWNERS, "boatmobile"), "not even for operators");
 				run(owner, PermissionLevel.ALL, "boatmobile");
 				run(owner, PermissionLevel.ALL, "boatmobile");
-				h.assertTrue(boats(level).size() == Boatmobile.BOATS, "ten boats, the old ones replaced: " + boats(level).size());
+				h.assertTrue(boats(level).size() == Boatmobile.DEFAULT_BOATS, "ten boats, the old ones replaced: " + boats(level).size());
 				bottom[0] = (StackedBoat) boats(level).getFirst().getRootVehicle();
 				int height = 1;
 				top[0] = bottom[0];
@@ -93,7 +93,7 @@ public class BoatmobileTests {
 					height++;
 				}
 				placeholder[0] = top[0].getFirstPassenger();
-				h.assertTrue(height == Boatmobile.BOATS, "all in one stack: " + height);
+				h.assertTrue(height == Boatmobile.DEFAULT_BOATS, "all in one stack: " + height);
 
 				StackedBoat second = (StackedBoat) bottom[0].getFirstPassenger();
 				bottom[0].interact(other, InteractionHand.MAIN_HAND, Vec3.ZERO);
@@ -170,6 +170,22 @@ public class BoatmobileTests {
 				owner.stopRiding();
 				bottom[0].hurtServer(level, owner.damageSources().playerAttack(owner), 1);
 				h.assertTrue(boats(level).isEmpty() && placeholder[0].isRemoved(), "one hit of the owner removes all of it");
+
+				h.assertTrue(fails(owner, PermissionLevel.ALL, "boatmobile 0")
+					&& fails(owner, PermissionLevel.ALL, "boatmobile " + (Boatmobile.MAX_BOATS + 1)), "not that many");
+				for (int count : new int[] {Boatmobile.MAX_BOATS, 1}) {
+					run(owner, PermissionLevel.ALL, "boatmobile " + count);
+					h.assertTrue(boats(level).size() == count, "as many as asked for: " + boats(level).size());
+					boats(level).getFirst().interact(owner, InteractionHand.MAIN_HAND, Vec3.ZERO);
+					h.assertTrue(owner.getVehicle() instanceof StackedBoat, "with a seat");
+				}
+				owner.setLastClientInput(keys(false, true, false));
+			})
+			.thenIdle(20)
+			.thenExecute(() -> {
+				h.assertTrue(owner.isPassenger() && owner.getVehicle().getY() > HEIGHT + 7, "a single one flies too: " + owner.position());
+				owner.setLastClientInput(Input.EMPTY);
+				owner.stopRiding();
 
 				run(owner, PermissionLevel.ALL, "boatmobile");
 				boats(level).getFirst().interact(owner, InteractionHand.MAIN_HAND, Vec3.ZERO);

@@ -1,9 +1,11 @@
 package io.github.chlebqowy.serverutils;
 
+import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.google.common.collect.ImmutableList;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code /boatmobile}: ten boats riding each other, for {@link #OWNER} alone. The owner sits in the top one and drives
+ * {@code /boatmobile [boats]}: boats riding each other, for {@link #OWNER} alone. The owner sits in the top one and drives
  * the bottom one, which is fast, climbs full blocks and flies, or jumps after {@code /boatmobile land}.
  *
  * <p>Clients steer a boat whose first passenger is a player themselves, which would turn the top boat and the owner's view.
@@ -39,7 +41,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Boatmobile {
 	public static final String OWNER = "Chlebqowy";
-	public static final int BOATS = 10;
+	public static final int DEFAULT_BOATS = 10;
+	public static final int MAX_BOATS = 100;
 	/** Blocks per tick: 30 blocks per second. */
 	private static final double SPEED = 1.5;
 	private static final double CLIMB_SPEED = 0.6;
@@ -57,7 +60,9 @@ public final class Boatmobile {
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(literal("boatmobile").requires(source -> ModCommands.allows(source, Config.BOATMOBILE_COMMAND))
-			.executes(c -> spawn(c.getSource()))
+			.executes(c -> spawn(c.getSource(), DEFAULT_BOATS))
+			.then(argument("boats", IntegerArgumentType.integer(1, MAX_BOATS))
+				.executes(c -> spawn(c.getSource(), IntegerArgumentType.getInteger(c, "boats"))))
 			.then(literal("land").executes(c -> setLandMode(c.getSource(), true)))
 			.then(literal("fly").executes(c -> setLandMode(c.getSource(), false))));
 	}
@@ -78,13 +83,13 @@ public final class Boatmobile {
 			.append(landMode ? ModCommands.button("fly", "boatmobile fly", true) : ModCommands.button("land", "boatmobile land", true));
 	}
 
-	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
+	private static int spawn(CommandSourceStack source, int boats) throws CommandSyntaxException {
 		ServerPlayer player = source.getPlayerOrException();
 		clear();
 		ServerLevel level = player.level();
 		Vec3 pos = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(2.5));
 		List<StackedBoat> stack = new ArrayList<>();
-		for (int i = 0; i < BOATS; i++) {
+		for (int i = 0; i < boats; i++) {
 			StackedBoat boat = new StackedBoat(level, stack);
 			boat.setYRot(player.getYRot());
 			boat.setInitialPos(pos.x, pos.y, pos.z);

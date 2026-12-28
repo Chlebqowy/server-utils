@@ -25,7 +25,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
 | `/duel <player>` | all | A fight on the spot where whoever dies keeps everything and goes back to where they started |
-| `/boatmobile [land\|fly]` | only me | Ten stacked boats that drive fast and fly |
+| `/boatmobile [boats\|land\|fly]` | only me | Stacked boats that drive fast and fly |
 | `/vanish` | admin | Seem offline while you walk around unseen |
 | `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
@@ -385,7 +385,7 @@ Permanent effects stay on.
 
 ## Boatmobile
 
-`/boatmobile` puts ten oak boats riding each other in front of you, replacing your last ones. Only the player named
+`/boatmobile [boats]` puts 10 oak boats, or 1 to 100, riding each other in front of you, replacing your last ones. Only the player named
 `Chlebqowy` can use it or get in, and only into the top boat; clicking any of them does that.
 
 It goes where you look with the movement keys, at 30 blocks per second, and climbs full blocks. Jump takes off, then it
