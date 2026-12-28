@@ -18,6 +18,7 @@ import net.minecraft.server.permissions.PermissionLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.entity.EntityTypeTest;
@@ -45,7 +46,17 @@ public class BoatmobileTests {
 		}
 	}
 
-	@GameTest(maxTicks = 400)
+	/** The mock player's chunks may load too late, and boats stop at chunks that don't tick. */
+	private static void keepLoaded(ServerLevel level, BlockPos start, boolean loaded) {
+		for (int x = -16; x <= 16; x += 16) {
+			for (int z = -16; z <= LENGTH + 16; z += 16) {
+				ChunkPos chunk = ChunkPos.containing(start.offset(x, 0, z));
+				level.setChunkForced(chunk.x(), chunk.z(), loaded);
+			}
+		}
+	}
+
+	@GameTest(maxTicks = 600)
 	public void boatmobile(GameTestHelper h) {
 		ServerLevel level = h.getLevel();
 		BlockPos start = h.absolutePos(BlockPos.ZERO).atY(HEIGHT);
@@ -55,12 +66,17 @@ public class BoatmobileTests {
 			player.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
 			player.teleportTo(level, start.getX() + 0.5, HEIGHT, start.getZ() + 0.5, Set.of(), 0, 0, true);
 		}
+		keepLoaded(level, start, true);
 		road(level, start, Blocks.STONE.defaultBlockState());
 		StackedBoat[] bottom = new StackedBoat[1];
 		Vec3[] before = new Vec3[1];
 		double[] fastest = new double[1];
 		h.startSequence()
-			.thenIdle(5)
+			.thenWaitUntil(() -> {
+				for (int z = -3; z < LENGTH; z++) {
+					h.assertTrue(level.isPositionEntityTicking(start.offset(0, 0, z)), "the road is loaded");
+				}
+			})
 			.thenExecute(() -> {
 				h.assertTrue(fails(other, PermissionLevel.OWNERS, "boatmobile"), "not even for operators");
 				run(owner, PermissionLevel.ALL, "boatmobile");
@@ -87,8 +103,6 @@ public class BoatmobileTests {
 				before[0] = bottom[0].position();
 			})
 			.thenExecuteFor(35, () -> {
-				// Riding clients send their rotation every tick, which does this and so loads the chunks ahead.
-				level.getChunkSource().move(owner);
 				fastest[0] = Math.max(fastest[0], bottom[0].getZ() - before[0].z);
 				before[0] = bottom[0].position();
 				if (before[0].z > start.getZ() + LENGTH - 8) {
@@ -117,6 +131,36 @@ public class BoatmobileTests {
 			.thenIdle(40)
 			.thenExecute(() -> {
 				h.assertTrue(Math.abs(bottom[0].getY() - HEIGHT) < 0.1, "lands: " + bottom[0].getY());
+				h.assertTrue(fails(other, PermissionLevel.OWNERS, "boatmobile land"), "nobody else switches it");
+				run(owner, PermissionLevel.ALL, "boatmobile land");
+				owner.setLastClientInput(keys(false, true, false));
+			})
+			.thenIdle(12)
+			.thenExecute(() -> {
+				h.assertTrue(bottom[0].getY() > HEIGHT + 2 && bottom[0].getY() < HEIGHT + 4, "jumps: " + bottom[0].getY());
+			})
+			.thenIdle(8)
+			.thenExecute(() -> {
+				h.assertTrue(bottom[0].getY() < HEIGHT + 2.5, "comes down with jump still held: " + bottom[0].getY());
+				owner.setLastClientInput(Input.EMPTY);
+			})
+			.thenIdle(20)
+			.thenExecute(() -> {
+				h.assertTrue(Math.abs(bottom[0].getY() - HEIGHT) < 0.1, "back on the ground: " + bottom[0].getY());
+				run(owner, PermissionLevel.ALL, "boatmobile fly");
+				owner.setLastClientInput(keys(false, true, false));
+			})
+			.thenIdle(20)
+			.thenExecute(() -> {
+				h.assertTrue(bottom[0].getY() > HEIGHT + 7, "flies again: " + bottom[0].getY());
+				// Switching in the air drops it.
+				run(owner, PermissionLevel.ALL, "boatmobile land");
+				owner.setLastClientInput(Input.EMPTY);
+			})
+			.thenIdle(60)
+			.thenExecute(() -> {
+				h.assertTrue(Math.abs(bottom[0].getY() - HEIGHT) < 0.1, "falls in land mode: " + bottom[0].getY());
+				run(owner, PermissionLevel.ALL, "boatmobile fly");
 				owner.stopRiding();
 				bottom[0].hurtServer(level, owner.damageSources().playerAttack(owner), 1);
 				h.assertTrue(boats(level).isEmpty(), "one hit of the owner removes all of it");
@@ -127,6 +171,7 @@ public class BoatmobileTests {
 				h.assertTrue(boats(level).isEmpty(), "gone when the owner leaves");
 				level.getServer().getPlayerList().remove(other);
 				road(level, start, Blocks.AIR.defaultBlockState());
+				keepLoaded(level, start, false);
 			})
 			.thenSucceed();
 	}

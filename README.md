@@ -25,7 +25,7 @@ Needs Fabric Loader 0.19.5+, Fabric API and Java 25.
 | `/invsee <player>`, `/endersee <player>` | admin | Open a player's inventory or ender chest, online or offline |
 | `/dummy ...` | all | A target dummy only you can see, with exact damage numbers |
 | `/duel <player>` | all | A fight on the spot where whoever dies keeps everything and goes back to where they started |
-| `/boatmobile` | only me | Ten stacked boats that drive fast and fly |
+| `/boatmobile [land\|fly]` | only me | Ten stacked boats that drive fast and fly |
 | `/vanish` | admin | Seem offline while you walk around unseen |
 | `/viewplayer on <player>`, `/viewplayer off` | admin | Watch a player unseen, then return to where you were |
 | `/adminvote ...` | admin | A vote among admins, to run a command or about anything else |
@@ -390,6 +390,10 @@ Permanent effects stay on.
 
 It goes where you look with the movement keys, at 30 blocks per second, and climbs full blocks. Jump takes off, then it
 stays at its height: hold jump to go up and sprint to go down, and landing makes it drive again. Sneak gets out.
+
+`/boatmobile land` makes jump a normal jump, about 3 blocks high, instead of taking off. `/boatmobile fly` switches
+back. Both work while driving, and the mode stays until a restart.
+
 Nobody else can break it; one hit of yours removes it. It is also gone when you leave or its chunk unloads.
 
 ## Vanish

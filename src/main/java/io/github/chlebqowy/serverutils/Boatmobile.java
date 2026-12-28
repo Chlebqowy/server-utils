@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * {@code /boatmobile}: ten boats riding each other, for {@link #OWNER} alone. The owner sits in the bottom one, which is
- * fast, climbs full blocks and flies.
+ * fast, climbs full blocks and flies, or jumps after {@code /boatmobile land}.
  *
  * <p>Clients simulate a boat whose first passenger is a player, with vanilla's speed and no steps. So the second boat
  * always stays the first passenger: the owner's client then only follows, and the server drives by the keys it is sent.
@@ -41,21 +41,39 @@ public final class Boatmobile {
 	/** Blocks per tick: 30 blocks per second. */
 	private static final double SPEED = 1.5;
 	private static final double CLIMB_SPEED = 0.6;
+	/** About 3 blocks high with a boat's gravity. */
+	private static final double JUMP_SPEED = 0.5;
 	/** How much of the way to the wanted speed is made up every tick. */
 	private static final double ACCELERATION = 0.2;
 
 	private static @Nullable StackedBoat bottom;
+	/** Jump jumps instead of taking off. Kept for the next boatmobile, until a restart. */
+	private static boolean landMode;
 
 	private Boatmobile() {
 	}
 
 	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(literal("boatmobile").requires(source -> ModCommands.allows(source, Config.BOATMOBILE_COMMAND))
-			.executes(c -> spawn(c.getSource())));
+			.executes(c -> spawn(c.getSource()))
+			.then(literal("land").executes(c -> setLandMode(c.getSource(), true)))
+			.then(literal("fly").executes(c -> setLandMode(c.getSource(), false))));
 	}
 
 	public static boolean isOwner(@Nullable Entity entity) {
 		return entity instanceof ServerPlayer player && player.getGameProfile().name().equals(OWNER);
+	}
+
+	private static int setLandMode(CommandSourceStack source, boolean land) {
+		landMode = land;
+		source.sendSuccess(Boatmobile::describeMode, false);
+		return 1;
+	}
+
+	private static Component describeMode() {
+		return Component.literal(landMode ? "Land mode: jump jumps. " : "Flying mode: jump flies up, sprint goes down. ")
+			.withStyle(ChatFormatting.GRAY)
+			.append(landMode ? ModCommands.button("fly", "boatmobile fly", true) : ModCommands.button("land", "boatmobile land", true));
 	}
 
 	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
@@ -83,8 +101,8 @@ public final class Boatmobile {
 			throw ModCommands.error("The boatmobile couldn't be made here.");
 		}
 		bottom = stack.getFirst();
-		source.sendSuccess(() -> Component.literal("Your boatmobile is ready. Right-click it to get in. Jump flies up, sprint goes down.")
-			.withStyle(ChatFormatting.GRAY), false);
+		source.sendSuccess(() -> Component.literal("Your boatmobile is ready. Right-click it to get in. ")
+			.withStyle(ChatFormatting.GRAY).append(describeMode()), false);
 		return 1;
 	}
 
@@ -156,7 +174,7 @@ public final class Boatmobile {
 				driver.resetLastActionTime(); // Clients only send keys when they change
 			}
 			stack.forEach(boat -> boat.setYRot(driver.getYRot()));
-			flying |= input.jump();
+			flying = !landMode && (flying || input.jump());
 			double climb = !flying || input.jump() == input.sprint() ? 0 : input.jump() ? CLIMB_SPEED : -CLIMB_SPEED;
 			velocity = velocity.lerp(driver.getLastClientMoveIntent().scale(SPEED).add(0, climb, 0), ACCELERATION);
 		}
@@ -166,11 +184,13 @@ public final class Boatmobile {
 			if (!isBottom()) {
 				return; // Carried by the boat below
 			}
-			if (type != MoverType.SELF || driver() == null) {
+			ServerPlayer driver = driver();
+			if (type != MoverType.SELF || driver == null) {
 				super.move(type, movement);
 				return;
 			}
-			Vec3 driven = new Vec3(velocity.x, flying ? velocity.y : movement.y, velocity.z);
+			boolean jumping = landMode && driver.getLastClientInput().jump() && (onGround() || isInWater());
+			Vec3 driven = new Vec3(velocity.x, jumping ? JUMP_SPEED : flying ? velocity.y : movement.y, velocity.z);
 			setDeltaMovement(driven);
 			super.move(type, driven);
 			if (flying && verticalCollisionBelow) {
