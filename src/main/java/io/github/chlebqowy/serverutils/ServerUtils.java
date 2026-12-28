@@ -40,6 +40,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			ViewPlayer.register(dispatcher);
 			Duel.register(dispatcher);
 			Vanish.register(dispatcher);
+			Boatmobile.register(dispatcher);
 		});
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
 			Changelog.onServerStart(server);
@@ -53,11 +54,13 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			ViewPlayer.clear();
 			Duel.clear();
 			Vanish.clear();
+			Boatmobile.clear();
 		});
 		ServerPlayerEvents.LEAVE.register(Afk::leave);
 		ServerPlayerEvents.LEAVE.register(ViewPlayer::leave);
 		ServerPlayerEvents.LEAVE.register(Duel::leave);
 		ServerPlayerEvents.LEAVE.register(Vanish::leave);
+		ServerPlayerEvents.LEAVE.register(Boatmobile::leave);
 		EntityTrackingEvents.START_TRACKING.register(ViewPlayer::startTracking);
 		ServerEntityEvents.ENTITY_LOAD.register(Dummies::onLoad);
 		ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> Dummies.onUnload(entity));
@@ -78,6 +81,7 @@ public final class ServerUtils implements DedicatedServerModInitializer {
 			Vanish.tick(server);
 		});
 		ServerChunkEvents.CHUNK_UNLOAD.register((level, chunk) -> ChunkloadManager.ifRunning(manager -> manager.onChunkUnload(level, chunk)));
+		ServerChunkEvents.CHUNK_UNLOAD.register(Boatmobile::onChunkUnload);
 		ServerPlayerEvents.JOIN.register(player -> {
 			InvSee.join(player);
 			ViewPlayer.join(player);

@@ -76,6 +76,8 @@ public final class Config {
 	public static final Option<Access> VIEWPLAYER_COMMAND = access("viewplayer", Access.ADMIN);
 	public static final Option<Access> VANISH_COMMAND = access("vanish", Access.ADMIN);
 	public static final Option<Access> DUEL_COMMAND = access("duel", Access.ALL);
+	/** Only for {@link Boatmobile#OWNER}, whatever this says. */
+	public static final Option<Access> BOATMOBILE_COMMAND = access("boatmobile", Access.ALL);
 
 	public static final Option<Boolean> PUBLIC_SERVER_LIST = bool(Section.CHUNKLOAD, "public-server-list", true,
 		"Everyone can see all chunkloads, with coordinates. When false, only admins can.");

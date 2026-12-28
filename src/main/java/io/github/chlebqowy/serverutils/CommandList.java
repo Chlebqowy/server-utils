@@ -27,6 +27,7 @@ public final class CommandList {
 		SUMMARIES.put(Config.PLAYTIME_COMMAND, "How long you and others have played");
 		SUMMARIES.put(Config.DUMMY_COMMAND, "A target dummy that shows your damage");
 		SUMMARIES.put(Config.DUEL_COMMAND, "Fight someone without losing your items");
+		SUMMARIES.put(Config.BOATMOBILE_COMMAND, "Ten stacked boats that drive fast and fly");
 		SUMMARIES.put(Config.PLAYERVOTE_COMMAND, "Start a vote among all players");
 		SUMMARIES.put(Config.ADMINVOTE_COMMAND, "Start a vote among admins");
 		SUMMARIES.put(Config.PERM_EFFECT_COMMAND, "Give effects that last forever");

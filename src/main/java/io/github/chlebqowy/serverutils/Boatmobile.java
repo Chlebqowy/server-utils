@@ -1,0 +1,253 @@
+package io.github.chlebqowy.serverutils;
+
+import static net.minecraft.commands.Commands.literal;
+
+import com.google.common.collect.ImmutableList;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.boat.Boat;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * {@code /boatmobile}: ten boats riding each other, for {@link #OWNER} alone. The owner sits in the bottom one, which is
+ * fast, climbs full blocks and flies.
+ *
+ * <p>Clients simulate a boat whose first passenger is a player, with vanilla's speed and no steps. So the second boat
+ * always stays the first passenger: the owner's client then only follows, and the server drives by the keys it is sent.
+ * To clients they are normal oak boats. They are never saved, since they would come back as normal ones.
+ */
+public final class Boatmobile {
+	public static final String OWNER = "Chlebqowy";
+	public static final int BOATS = 10;
+	/** Blocks per tick: 30 blocks per second. */
+	private static final double SPEED = 1.5;
+	private static final double CLIMB_SPEED = 0.6;
+	/** How much of the way to the wanted speed is made up every tick. */
+	private static final double ACCELERATION = 0.2;
+
+	private static @Nullable StackedBoat bottom;
+
+	private Boatmobile() {
+	}
+
+	static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(literal("boatmobile").requires(source -> ModCommands.allows(source, Config.BOATMOBILE_COMMAND))
+			.executes(c -> spawn(c.getSource())));
+	}
+
+	public static boolean isOwner(@Nullable Entity entity) {
+		return entity instanceof ServerPlayer player && player.getGameProfile().name().equals(OWNER);
+	}
+
+	private static int spawn(CommandSourceStack source) throws CommandSyntaxException {
+		ServerPlayer player = source.getPlayerOrException();
+		clear();
+		ServerLevel level = player.level();
+		Vec3 pos = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(2.5));
+		List<StackedBoat> stack = new ArrayList<>();
+		for (int i = 0; i < BOATS; i++) {
+			StackedBoat boat = new StackedBoat(level, stack);
+			boat.setYRot(player.getYRot());
+			boat.setInitialPos(pos.x, pos.y, pos.z);
+			if (i == 0 && !level.noCollision(boat)) {
+				pos = player.position();
+				boat.setInitialPos(pos.x, pos.y, pos.z);
+			}
+			if (i > 0) {
+				StackedBoat below = stack.getLast();
+				boat.startRiding(below, true, false);
+				below.positionRider(boat);
+			}
+			stack.add(boat);
+		}
+		if (!level.tryAddFreshEntityWithPassengers(stack.getFirst())) {
+			throw ModCommands.error("The boatmobile couldn't be made here.");
+		}
+		bottom = stack.getFirst();
+		source.sendSuccess(() -> Component.literal("Your boatmobile is ready. Right-click it to get in. Jump flies up, sprint goes down.")
+			.withStyle(ChatFormatting.GRAY), false);
+		return 1;
+	}
+
+	/** Removes the boatmobile, if there is one. */
+	static void clear() {
+		if (bottom != null) {
+			bottom.discard();
+			bottom = null;
+		}
+	}
+
+	static void leave(ServerPlayer player) {
+		if (isOwner(player)) {
+			clear();
+		}
+	}
+
+	/** The game only takes entities it saves out of an unloaded chunk, so this one would stay in it unseen. */
+	static void onChunkUnload(ServerLevel level, LevelChunk chunk) {
+		if (bottom != null && bottom.level() == level && bottom.chunkPosition().equals(chunk.getPos())) {
+			clear();
+		}
+	}
+
+	public static final class StackedBoat extends Boat {
+		/** The whole boatmobile, bottom first. */
+		private final List<StackedBoat> stack;
+		private Vec3 velocity = Vec3.ZERO;
+		/** From jumping until landing. Otherwise it drives: it falls and floats like any boat. */
+		private boolean flying;
+
+		private StackedBoat(ServerLevel level, List<StackedBoat> stack) {
+			super(EntityTypes.OAK_BOAT, level, () -> Items.OAK_BOAT);
+			this.stack = stack;
+		}
+
+		private boolean isBottom() {
+			return stack.getFirst() == this;
+		}
+
+		private @Nullable ServerPlayer driver() {
+			for (Entity passenger : getPassengers()) {
+				if (passenger instanceof ServerPlayer player) {
+					return player;
+				}
+			}
+			return null;
+		}
+
+		@Override
+		public void tick() {
+			if (isBottom()) {
+				ServerPlayer driver = driver();
+				if (driver != null) {
+					steer(driver);
+				} else {
+					velocity = Vec3.ZERO;
+					flying = false;
+				}
+			}
+			super.tick();
+			// Boats are only sent every third tick otherwise.
+			needsSync = true;
+		}
+
+		private void steer(ServerPlayer driver) {
+			Input input = driver.getLastClientInput();
+			if (!input.equals(Input.EMPTY)) {
+				driver.resetLastActionTime(); // Clients only send keys when they change
+			}
+			stack.forEach(boat -> boat.setYRot(driver.getYRot()));
+			flying |= input.jump();
+			double climb = !flying || input.jump() == input.sprint() ? 0 : input.jump() ? CLIMB_SPEED : -CLIMB_SPEED;
+			velocity = velocity.lerp(driver.getLastClientMoveIntent().scale(SPEED).add(0, climb, 0), ACCELERATION);
+		}
+
+		@Override
+		public void move(MoverType type, Vec3 movement) {
+			if (!isBottom()) {
+				return; // Carried by the boat below
+			}
+			if (type != MoverType.SELF || driver() == null) {
+				super.move(type, movement);
+				return;
+			}
+			Vec3 driven = new Vec3(velocity.x, flying ? velocity.y : movement.y, velocity.z);
+			setDeltaMovement(driven);
+			super.move(type, driven);
+			if (flying && verticalCollisionBelow) {
+				flying = false;
+				velocity = velocity.multiply(1, 0, 1);
+			}
+		}
+
+		@Override
+		public float maxUpStep() {
+			return 1.01F; // A full block, with room for rounding
+		}
+
+		/** Vanilla puts players first. See {@link Boatmobile} for why the boat has to be. */
+		@Override
+		protected void addPassenger(Entity passenger) {
+			super.addPassenger(passenger);
+			passengers = getPassengers().stream().sorted((a, b) -> Boolean.compare(a instanceof Player, b instanceof Player))
+				.collect(ImmutableList.toImmutableList());
+		}
+
+		@Override
+		protected boolean canAddPassenger(Entity passenger) {
+			return isBottom() && isOwner(passenger) && driver() == null;
+		}
+
+		/** The boats overlap, so the owner may click any of them to get into the bottom one. No leads either. */
+		@Override
+		public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
+			return !player.isSecondaryUseActive() && player.startRiding(stack.getFirst()) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+		}
+
+		/** Water would throw out the driver and the other boats. */
+		@Override
+		public void ejectPassengers() {
+		}
+
+		/** Only the owner can break it, with one hit. It drops nothing. */
+		@Override
+		public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+			if (!isOwner(source.getEntity())) {
+				return false;
+			}
+			discard();
+			return true;
+		}
+
+		@Override
+		public void remove(RemovalReason reason) {
+			super.remove(reason);
+			for (StackedBoat boat : stack) {
+				if (!boat.isRemoved()) {
+					boat.discard();
+				}
+			}
+		}
+
+		@Override
+		public boolean shouldBeSaved() {
+			return false;
+		}
+
+		/** Asked when saving a player, to save the vehicle with them. */
+		@Override
+		public boolean hasExactlyOnePlayerPassenger() {
+			return false;
+		}
+
+		/** Another dimension would get copies, which are normal boats. */
+		@Override
+		public boolean canUsePortal(boolean ignorePassenger) {
+			return false;
+		}
+
+		@Override
+		public @Nullable Entity teleport(TeleportTransition transition) {
+			return transition.newLevel() == level() ? super.teleport(transition) : null;
+		}
+	}
+}

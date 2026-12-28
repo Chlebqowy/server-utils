@@ -30,6 +30,9 @@ public final class ModCommands {
 	 * {@code serverutils:command.<name>} to more players, or take it away, unless the command is disabled.
 	 */
 	public static boolean allows(CommandSourceStack source, Config.Option<Access> command) {
+		if (command == Config.BOATMOBILE_COMMAND && !Boatmobile.isOwner(source.getEntity())) {
+			return false;
+		}
 		Identifier node = Identifier.fromNamespaceAndPath(ServerUtils.ID, "command." + command.key);
 		return switch (command.get()) {
 			case DISABLED -> false;
