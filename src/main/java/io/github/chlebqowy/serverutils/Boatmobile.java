@@ -3,7 +3,6 @@ package io.github.chlebqowy.serverutils;
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
-import com.google.common.collect.ImmutableList;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -20,6 +19,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.entity.player.Player;
@@ -34,10 +34,9 @@ import org.jspecify.annotations.Nullable;
  * {@code /boatmobile [boats]}: boats riding each other, for {@link #OWNER} alone. The owner sits in the top one and drives
  * the bottom one, which is fast, climbs full blocks and flies, or jumps after {@code /boatmobile land}.
  *
- * <p>Clients steer a boat whose first passenger is a player themselves, which would turn the top boat and the owner's view.
- * So an empty display entity always stays its first passenger: the owner's client then only follows, and the server drives
- * by the keys it is sent.
- * To clients they are normal oak boats. They are never saved, since they would come back as normal ones.
+ * <p>Clients steer a boat with a player in it themselves, and don't let the player look far away from where it points. So the
+ * owner sits on an invisible {@link Seat} riding in the top boat: their client only follows and leaves their view alone, and
+ * the server drives by the keys it is sent. To clients they are normal oak boats. They are never saved, since they would come back as normal ones.
  */
 public final class Boatmobile {
 	public static final String OWNER = "Chlebqowy";
@@ -105,9 +104,9 @@ public final class Boatmobile {
 			stack.add(boat);
 		}
 		StackedBoat top = stack.getLast();
-		Display.ItemDisplay placeholder = new Display.ItemDisplay(EntityTypes.ITEM_DISPLAY, level);
-		placeholder.setPos(top.position());
-		placeholder.startRiding(top, true, false);
+		Seat seat = new Seat(level);
+		seat.setPos(top.position());
+		seat.startRiding(top, true, false);
 		if (!level.tryAddFreshEntityWithPassengers(stack.getFirst())) {
 			throw ModCommands.error("The boatmobile couldn't be made here.");
 		}
@@ -138,6 +137,29 @@ public final class Boatmobile {
 		}
 	}
 
+	/** An empty item display, which clients show as nothing. */
+	public static final class Seat extends Display.ItemDisplay {
+		private Seat(ServerLevel level) {
+			super(EntityTypes.ITEM_DISPLAY, level);
+		}
+
+		@Override
+		protected boolean canAddPassenger(Entity passenger) {
+			return isOwner(passenger) && getPassengers().isEmpty();
+		}
+
+		/** Beside the boats, not in the top one. */
+		@Override
+		public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+			return getVehicle() instanceof StackedBoat boat ? boat.getDismountLocationForPassenger(passenger) : super.getDismountLocationForPassenger(passenger);
+		}
+
+		@Override
+		public boolean shouldBeSaved() {
+			return false;
+		}
+	}
+
 	public static final class StackedBoat extends Boat {
 		/** The whole boatmobile, bottom first. */
 		private final List<StackedBoat> stack;
@@ -154,13 +176,13 @@ public final class Boatmobile {
 			return stack.getFirst() == this;
 		}
 
+		private @Nullable Seat seat() {
+			return stack.getLast().getFirstPassenger() instanceof Seat seat ? seat : null;
+		}
+
 		private @Nullable ServerPlayer driver() {
-			for (Entity passenger : stack.getLast().getPassengers()) {
-				if (passenger instanceof ServerPlayer player) {
-					return player;
-				}
-			}
-			return null;
+			Seat seat = seat();
+			return seat != null && seat.getFirstPassenger() instanceof ServerPlayer player ? player : null;
 		}
 
 		@Override
@@ -215,23 +237,16 @@ public final class Boatmobile {
 			return 1.01F; // A full block, with room for rounding
 		}
 
-		/** Vanilla puts players first. See {@link Boatmobile} for why the display has to be. */
-		@Override
-		protected void addPassenger(Entity passenger) {
-			super.addPassenger(passenger);
-			passengers = getPassengers().stream().sorted((a, b) -> Boolean.compare(a instanceof Player, b instanceof Player))
-				.collect(ImmutableList.toImmutableList());
-		}
-
 		@Override
 		protected boolean canAddPassenger(Entity passenger) {
-			return stack.getLast() == this && isOwner(passenger) && driver() == null;
+			return false;
 		}
 
 		/** The boats overlap, so the owner may click any of them to get into the top one. No leads either. */
 		@Override
 		public InteractionResult interact(Player player, InteractionHand hand, Vec3 location) {
-			return !player.isSecondaryUseActive() && player.startRiding(stack.getLast()) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+			Seat seat = seat();
+			return !player.isSecondaryUseActive() && seat != null && player.startRiding(seat) ? InteractionResult.SUCCESS : InteractionResult.PASS;
 		}
 
 		/** Water would throw out the driver and the other boats. */

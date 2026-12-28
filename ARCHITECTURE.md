@@ -98,8 +98,9 @@ plus the mixin from `~/Projects/sr-login-fix`. `fabric.mod.json` `breaks` all of
   Both fighters' action time is reset every tick, which keeps AFK and its protection off. `ServerPlayerMixin`
   (`canHarmPlayer`) lets them hurt each other without PvP.
 - Boatmobile: `Boatmobile`, only for the player named `OWNER` (checked in `ModCommands.allows`). `StackedBoat` is a server-side
-  `Boat` subclass with the vanilla type. The owner sits in the top boat. Clients steer a boat whose *first* passenger is a player,
-  so an empty item display stays first there (`addPassenger`) and the server drives the bottom boat from `getLastClientInput`. Never saved: vanilla would load normal
+  `Boat` subclass with the vanilla type. The owner sits in the top boat. Clients steer a boat with a player in it, and keep the player's
+  view within 105 degrees of the boat's, so the owner rides a `Seat` (empty item display) in the top boat instead and the server
+  drives the bottom one from `getLastClientInput`. Never saved: vanilla would load normal
   boats, so it also stays out of player files, portals and unloaded chunks.
 - Inventory views: `InvSee` + `ViewMenu` (chest menu, locked filler slots, quick-move never into filler). Online
   players are edited live; offline players' `Inventory`, `equipment` and `EnderItems` are read with
